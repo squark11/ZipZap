@@ -181,6 +181,12 @@ public sealed class StoreChainTests
         doc.RootElement.GetProperty("served").GetBoolean().Should().BeFalse();
         (await anon.GetAsync($"/api/ordering/storefronts/{c.Storefront}/delivery-options?postalCode=34")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await anon.GetAsync($"/api/ordering/storefronts/{c.LocA}/delivery-options?postalCode=34-721")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Lista „dowożą pod Twój kod" (klient z zapisanym adresem): witryna wg stref lokalizacji, bez lokalizacji.
+        var served = await anon.GetFromJsonAsync<List<StoreDto>>("/api/stores/serving?postalCode=34-700");
+        served!.Select(s => s.id).Should().Contain(c.Storefront).And.NotContain(new[] { c.LocA, c.LocB });
+        var notServed = await anon.GetFromJsonAsync<List<StoreDto>>("/api/stores/serving?postalCode=99-999");
+        notServed!.Select(s => s.id).Should().NotContain(c.Storefront);
     }
 
     [Fact]

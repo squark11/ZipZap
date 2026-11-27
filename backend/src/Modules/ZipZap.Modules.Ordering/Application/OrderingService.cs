@@ -511,7 +511,20 @@ public sealed class OrderingService
     public async Task<HashSet<Guid>> StoresServingPostalCodeAsync(string postalCode, CancellationToken ct)
     {
         var zones = await _db.DeliveryZones.AsNoTracking().Where(z => z.IsActive).ToListAsync(ct);
-        return zones.Where(z => z.Covers(postalCode)).Select(z => z.StoreId).ToHashSet();
+        var covered = zones.Where(z => z.Covers(postalCode)).Select(z => z.StoreId).ToHashSet();
+
+        // Sieć sklepów — te same zasady co FulfillmentRouter: witryna z lokalizacjami obsługuje kod, gdy pokrywa go
+        // strefa lokalizacji przyjmującej zamówienia (własne strefy witryny się nie liczą); lokalizacji nie zwracamy.
+        var chain = await _db.CatalogStores.AsNoTracking().Where(s => s.ParentStoreId != null)
+            .Select(s => new { s.Id, Parent = s.ParentStoreId!.Value, s.IsAcceptingOrders }).ToListAsync(ct);
+        var storefronts = chain.Select(c => c.Parent).ToHashSet();
+        var result = covered.Where(id => !storefronts.Contains(id)).ToHashSet();
+        foreach (var loc in chain)
+        {
+            result.Remove(loc.Id);
+            if (loc.IsAcceptingOrders && covered.Contains(loc.Id)) result.Add(loc.Parent);
+        }
+        return result;
     }
 
     public async Task<Result<IReadOnlyList<StoreOrderDto>>> ListStoreOrdersAsync(Guid storeId, string? status, CancellationToken ct)
