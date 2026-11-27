@@ -22,7 +22,8 @@ class ZzStoreCard extends StatelessWidget {
     final meta = [
       store.city,
       if (store.distanceLabel != null) store.distanceLabel!,
-      'min. ${zl(store.minimumOrderValue)}',
+      // Minimum 0 zł nic nie mówi klientowi — pokazujemy tylko realny próg.
+      if (store.minimumOrderValue > 0) 'min. ${zl(store.minimumOrderValue)}',
     ];
     return Semantics(
       button: true,

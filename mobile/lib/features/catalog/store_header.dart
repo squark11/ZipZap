@@ -69,7 +69,7 @@ class StoreHeader extends StatelessWidget {
             spacing: ZzSpace.sm,
             runSpacing: ZzSpace.sm,
             children: [
-              ZzInfoChip(icon: 'tag', text: 'Min. ${zl(store.minimumOrderValue)}'),
+              if (store.minimumOrderValue > 0) ZzInfoChip(icon: 'tag', text: 'Min. ${zl(store.minimumOrderValue)}'),
               if ((store.phone ?? '').trim().isNotEmpty) ZzInfoChip(icon: 'phone', text: store.phone!.trim()),
               if ((store.address ?? '').trim().isNotEmpty) ZzInfoChip(icon: 'location', text: store.address!.trim()),
             ],
