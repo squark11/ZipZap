@@ -545,6 +545,7 @@ public sealed class CatalogService
     {
         var guard = EnsureCanManageStore(storeId);
         if (guard.IsFailure) return guard.Error;
+        if (await IsLocationAsync(storeId, ct)) return Error.Validation(LocationCatalogMessage);
         if (string.IsNullOrWhiteSpace(name)) return Error.Validation("Nazwa kategorii jest wymagana.");
         if (!await StoreExists(storeId, ct)) return Error.NotFound("Sklep nie istnieje.");
         var (ok, platformKey, error) = await ResolvePlatformKeyAsync(platformCategoryKey, ct);
@@ -564,6 +565,7 @@ public sealed class CatalogService
     {
         var guard = EnsureCanManageStore(storeId);
         if (guard.IsFailure) return guard.Error;
+        if (await IsLocationAsync(storeId, ct)) return Error.Validation(LocationCatalogMessage);
         if (string.IsNullOrWhiteSpace(name)) return Error.Validation("Nazwa produktu jest wymagana.");
         if (price < 0) return Error.Validation("Cena nie może być ujemna.");
         if (!await StoreExists(storeId, ct)) return Error.NotFound("Sklep nie istnieje.");
@@ -639,6 +641,7 @@ public sealed class CatalogService
     {
         var guard = EnsureCanManageStore(storeId);
         if (guard.IsFailure) return guard.Error;
+        if (await IsLocationAsync(storeId, ct)) return Error.Validation(LocationCatalogMessage);
         if (!await StoreExists(storeId, ct)) return Error.NotFound("Sklep nie istnieje.");
         if (string.IsNullOrWhiteSpace(content)) return Error.Validation("Pusty plik.");
 
@@ -785,6 +788,8 @@ public sealed class CatalogService
 
     private Task<bool> StoreExists(Guid storeId, CancellationToken ct)
         => _db.Stores.IgnoreQueryFilters().AnyAsync(s => s.Id == storeId, ct);
+
+    private const string LocationCatalogMessage = "Oferta jest wspólna dla sieci — edytuj ją w witrynie sieci.";
 
     private Result EnsureCanManageStore(Guid storeId)
         => _currentUser.ManagesStore(storeId)
