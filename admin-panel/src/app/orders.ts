@@ -1,6 +1,7 @@
 import { Component, effect, inject, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { StoreOrderDto, unwrapOrders } from './api';
 import { Api, DeliveryDto, OrderDto, PaymentDto } from './api';
 
 interface OrderAction { label: string; action: string; cls: string; }
@@ -77,7 +78,11 @@ interface Group { key: string; label: string; statuses: string[]; }
             @for (o of visible(); track o.id) {
               <tr>
                 <td><button class="btn ghost sm" (click)="toggle(o.id)">{{ expanded.has(o.id) ? '▾' : '▸' }}</button></td>
-                <td><span class="num mono">{{ o.id.substring(0,8) }}</span></td>
+                <td><span class="num mono">{{ o.id.substring(0,8) }}</span>
+                  @if (o.fulfillmentStoreId && o.fulfillmentStoreId !== storeId()) {
+                    <div class="muted" style="font-size:12px">Realizuje: {{ o.fulfillmentStoreName || 'lokalizacja' }}</div>
+                  }
+                </td>
                 <td class="muted">{{ o.contactPhone }}</td>
                 <td class="right">{{ o.total | number:'1.2-2' }} zł</td>
                 <td class="right muted">{{ o.commissionAmount | number:'1.2-2' }} zł</td>
@@ -178,8 +183,9 @@ export class OrdersComponent {
     this.payments = {};
     this.testOrders.clear();
     this.deliveries = {};
-    this.api.get<OrderDto[]>(`/ordering/stores/${this.storeId()}/orders`).subscribe({
-      next: o => {
+    this.api.get<StoreOrderDto[]>(`/ordering/stores/${this.storeId()}/orders`).subscribe({
+      next: list => {
+        const o = unwrapOrders(list);
         this.orders = o;
         this.loading = false;
         this.loadPayments(o);

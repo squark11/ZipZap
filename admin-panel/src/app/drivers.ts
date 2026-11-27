@@ -62,7 +62,8 @@ export class DriversComponent implements OnInit {
   }
 
   loadStores() {
-    this.api.getPublic<StoreDto[]>('/catalog/stores?onlyActive=false').subscribe({
+    // Drzewo sklepów (z lokalizacjami sieci — dostawy należą do lokalizacji).
+    this.api.get<StoreDto[]>('/catalog/admin/store-tree').subscribe({
       next: s => this.stores = s,
       error: () => this.stores = [],
     });

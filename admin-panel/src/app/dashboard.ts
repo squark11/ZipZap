@@ -1,6 +1,6 @@
 import { Component, effect, inject, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Api, CommissionDto, DeliveryDto, OrderDto } from './api';
+import { Api, CommissionDto, DeliveryDto, OrderDto, StoreOrderDto, unwrapOrders } from './api';
 
 @Component({
   selector: 'app-dashboard',
@@ -73,7 +73,7 @@ export class DashboardComponent {
   load() {
     const id = this.storeId();
     this.api.get<CommissionDto>(`/payments/stores/${id}/commission`).subscribe({ next: c => this.commission = c, error: () => this.commission = null });
-    this.api.get<OrderDto[]>(`/ordering/stores/${id}/orders`).subscribe({ next: o => this.orders = o, error: () => this.orders = [] });
+    this.api.get<StoreOrderDto[]>(`/ordering/stores/${id}/orders`).subscribe({ next: o => this.orders = unwrapOrders(o), error: () => this.orders = [] });
     this.api.get<DeliveryDto[]>(`/delivery/available`).subscribe({ next: d => this.deliveries = d, error: () => this.deliveries = [] });
   }
 }

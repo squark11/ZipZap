@@ -86,8 +86,18 @@ interface Slot {
         <button class="btn ghost sm" (click)="saveProfile()" [disabled]="savingP">Zapisz profil</button>
       </div>
     </div>
+    @if (isLocation()) {
+      <p class="muted" style="margin:0 0 10px;font-size:13px">
+        To lokalizacja sieci „{{ parentName() }}". Klient widzi tylko witrynę sieci — logo, okładkę, opis dostawy i ofertę
+        ustawiasz w witrynie. Tutaj: współrzędne, status i kolejność przydziału zamówień.
+      </p>
+    }
     <div class="formgrid">
-      <label>Logo (URL)<input [(ngModel)]="prof.logoUrl" placeholder="https://…/logo.png" /></label>
+      @if (!isLocation()) { <label>Logo (URL)<input [(ngModel)]="prof.logoUrl" placeholder="https://…/logo.png" /></label> }
+      @if (isLocation()) {
+        <label>Kolejność przydziału<input [(ngModel)]="priority" type="number" step="1"
+          title="Gdy kilka lokalizacji obsługuje ten sam kod, a nie znamy położenia klienta — wygrywa mniejsza liczba" /></label>
+      }
       <label>Szerokość (lat)<input [(ngModel)]="prof.latitude" type="number" step="0.0001" placeholder="50.0614" /></label>
       <label>Długość (lng)<input [(ngModel)]="prof.longitude" type="number" step="0.0001" placeholder="19.9366" /></label>
       <label>Status
@@ -98,6 +108,7 @@ interface Slot {
         </select>
       </label>
     </div>
+    @if (!isLocation()) {
     <div class="formgrid" style="grid-template-columns:1fr 1fr;margin-top:10px">
       <label>Okładka (URL zdjęcia 16:9)<input [(ngModel)]="prof.coverUrl" placeholder="https://…/sklep.jpg" /></label>
       <label>Sposób dostawy (na karcie sklepu)
@@ -111,6 +122,20 @@ interface Slot {
     @if (prof.coverUrl.trim()) {
       <img [src]="prof.coverUrl.trim()" alt="Podgląd okładki"
         style="margin-top:8px;width:240px;aspect-ratio:16/9;object-fit:cover;border-radius:10px;border:1px solid #E5E7EB" />
+    }
+    }
+    @if (!isLocation() && locations().length) {
+      <h3 style="font-size:14px;margin:16px 0 6px">Lokalizacje sieci (informacja dla sklepu)</h3>
+      <p class="muted" style="margin:0 0 8px;font-size:13px">Klient zamawia w tym sklepie; zamówienie trafia automatycznie do
+        lokalizacji, której strefa obejmuje jego kod pocztowy (przy kilku — najbliższa, bez położenia — kolejność).</p>
+      <table>
+        <thead><tr><th>Lokalizacja</th><th>Miejscowość</th><th class="right">Kolejność</th><th>Status</th></tr></thead>
+        <tbody>
+          @for (l of locations(); track l.id) {
+            <tr><td>{{ l.name }}</td><td class="muted">{{ l.city }}</td><td class="right">{{ l.fulfillmentPriority }}</td><td>{{ l.status }}</td></tr>
+          }
+        </tbody>
+      </table>
     }
   </div>
 
@@ -176,6 +201,10 @@ export class OnboardingComponent {
   savedP = false;
 
   prof = { logoUrl: '', coverUrl: '', deliveryNote: '', latitude: null as number | null, longitude: null as number | null, status: 'Open' };
+  priority = 0;
+  isLocation() { return this.api.isLocation(this.storeId()); }
+  locations() { return this.api.childrenOf(this.storeId()); }
+  parentName() { return this.api.node(this.api.node(this.storeId())?.parentStoreId)?.name ?? 'witryna sieci'; }
   nz = { name: '', fee: 0, postal: '' };
   ns = { zoneId: '', date: '', start: '', end: '', maxOrders: 20 };
 
@@ -186,12 +215,21 @@ export class OnboardingComponent {
   load() {
     const id = this.storeId();
     this.api.get<Readiness>(`/stores/${id}/readiness`).subscribe({ next: r => this.ready = r, error: () => this.ready = null });
-    this.api.getPublic<StoreDto>(`/catalog/stores/${id}`).subscribe(s => {
-      this.prof = { logoUrl: s.logoUrl || '', coverUrl: s.coverUrl || '', deliveryNote: s.deliveryNote || '',
-        latitude: s.latitude ?? null, longitude: s.longitude ?? null, status: s.status || 'Open' };
-    });
-    this.api.getPublic<Zone[]>(`/ordering/stores/${id}/zones`).subscribe(z => this.zones = z);
-    this.api.getPublic<Slot[]>(`/ordering/stores/${id}/slots`).subscribe(s => this.slots = s);
+    const node = this.api.node(id);
+    if (node?.parentStoreId) {
+      // Lokalizacja sieci: publiczny odczyt zwraca witrynę — dane lokalizacji bierzemy z drzewa sklepów (panel).
+      this.prof = { logoUrl: '', coverUrl: '', deliveryNote: '', latitude: node.latitude ?? null, longitude: node.longitude ?? null,
+        status: node.status || 'Open' };
+      this.priority = node.fulfillmentPriority;
+    } else {
+      this.api.getPublic<StoreDto>(`/catalog/stores/${id}`).subscribe(s => {
+        this.prof = { logoUrl: s.logoUrl || '', coverUrl: s.coverUrl || '', deliveryNote: s.deliveryNote || '',
+          latitude: s.latitude ?? null, longitude: s.longitude ?? null, status: s.status || 'Open' };
+      });
+    }
+    // Strefy i terminy lokalizacji są dostępne tylko dla zalogowanego zespołu (anonim dostaje 404).
+    this.api.get<Zone[]>(`/ordering/stores/${id}/zones`).subscribe({ next: z => this.zones = z, error: () => this.zones = [] });
+    this.api.get<Slot[]>(`/ordering/stores/${id}/slots`).subscribe({ next: s => this.slots = s, error: () => this.slots = [] });
     this.api.get<{ supportCode: string }>(`/stores/${id}/support-code`).subscribe({
       next: r => this.supportCode = r.supportCode, error: () => this.supportCode = '',
     });
@@ -205,9 +243,12 @@ export class OnboardingComponent {
 
   saveProfile() {
     this.savingP = true; this.savedP = false;
-    // Pusty łańcuch czyści pole na serwerze (logo, okładka, opis dostawy).
-    const body: any = { logoUrl: this.prof.logoUrl.trim() || '', coverUrl: this.prof.coverUrl.trim(),
-      deliveryNote: this.prof.deliveryNote.trim(), status: this.prof.status };
+    // Pusty łańcuch czyści pole na serwerze (logo, okładka, opis dostawy). Lokalizacja sieci nie ma własnego wyglądu
+    // (logo, okładka, opis są w witrynie) — wysyłamy tylko status, współrzędne i kolejność przydziału.
+    const body: any = this.isLocation()
+      ? { status: this.prof.status, fulfillmentPriority: Number(this.priority) || 0 }
+      : { logoUrl: this.prof.logoUrl.trim() || '', coverUrl: this.prof.coverUrl.trim(),
+          deliveryNote: this.prof.deliveryNote.trim(), status: this.prof.status };
     if (this.prof.latitude != null && this.prof.longitude != null) { body.latitude = this.prof.latitude; body.longitude = this.prof.longitude; }
     this.api.patch(`/catalog/stores/${this.storeId()}`, body).subscribe({
       next: () => { this.savingP = false; this.savedP = true; setTimeout(() => this.savedP = false, 2000); this.load(); },

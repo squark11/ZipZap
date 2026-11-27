@@ -26,6 +26,18 @@ export interface OrderDto {
   items: OrderItemDto[]; history: OrderStatusChangeDto[];
   /** `online` albo `test` (pilotaż W1 — zamówienie testowe bez opłaty, bez płatności). */
   paymentMode?: string;
+  /** Sieć sklepów: lokalizacja realizująca (tylko w panelu — klient jej nie dostaje). */
+  fulfillmentStoreId?: string; fulfillmentStoreName?: string | null;
+}
+/** Odpowiedź panelu dla zamówień sklepu: zamówienie + lokalizacja realizująca. */
+export interface StoreOrderDto { order: OrderDto; fulfillmentStoreId: string; fulfillmentStoreName?: string | null; }
+export function unwrapOrders(list: StoreOrderDto[]): OrderDto[] {
+  return list.map(x => ({ ...x.order, fulfillmentStoreId: x.fulfillmentStoreId, fulfillmentStoreName: x.fulfillmentStoreName }));
+}
+/** Węzeł drzewa sklepów (GET /catalog/admin/store-tree): witryna/sklep pojedynczy albo lokalizacja sieci. */
+export interface StoreTreeNode {
+  id: string; name: string; slug: string; city: string; address?: string | null; isActive: boolean; status: string;
+  parentStoreId?: string | null; fulfillmentPriority: number; latitude?: number | null; longitude?: number | null; canManage: boolean;
 }
 export interface DeliveryDto {
   id: string; orderId: string; storeId: string; driverId?: string; status: string;
@@ -73,6 +85,16 @@ export class Api {
   readonly userEmail = signal<string>('');
   readonly roles = signal<string[]>([]);
   readonly storeIds = signal<string[]>([]);
+  /** Drzewo sklepów zalogowanego (zakres wg roli); ładowane przez powłokę panelu. */
+  readonly storeTree = signal<StoreTreeNode[]>([]);
+  node(id: string | null | undefined): StoreTreeNode | undefined { return this.storeTree().find(n => n.id === id); }
+  /** Lokalizacja sieci (ma witrynę) — nie ma własnej oferty ani wyglądu. */
+  isLocation(id: string | null | undefined): boolean { return !!this.node(id)?.parentStoreId; }
+  /** Sklep, którego ofertę pokazujemy: witryna dla lokalizacji, sam sklep w pozostałych przypadkach. */
+  offerStoreId(id: string): string { return this.node(id)?.parentStoreId ?? id; }
+  childrenOf(id: string): StoreTreeNode[] {
+    return this.storeTree().filter(n => n.parentStoreId === id).sort((a, b) => a.fulfillmentPriority - b.fulfillmentPriority || a.name.localeCompare(b.name));
+  }
   readonly isLoggedIn = computed(() => !!this.token());
   readonly isAdmin = computed(() => this.roles().includes('Admin'));
   readonly isStoreAdmin = computed(() => this.roles().includes('StoreEmployee'));

@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { Api, StoreDto, isTwoFactorChallenge } from './api';
+import type { StoreTreeNode } from './api';
 import { PANEL_MODULES } from './modules';
 import { PasswordRecoveryComponent } from './password-recovery';
 import { EmailVerificationComponent } from './email-verification';
@@ -198,11 +199,11 @@ const isVerifyPath = (url: string) => url.split(/[?#]/)[0] === '/verify-email';
           @if (!api.isAdmin() || api.isStoreAdmin() || adminOnStoreSection()) {
             <div class="store-select">
               <select [ngModel]="selectedStoreId" (ngModelChange)="onStoreChange($event)">
-                @for (s of stores; track s.id) { <option [value]="s.id">{{ s.name }} — {{ s.city }}</option> }
+                @for (s of stores; track s.id) { <option [value]="s.id">{{ s.parentStoreId ? '↳ ' : '' }}{{ s.name }} — {{ s.city }}</option> }
               </select>
               @if (api.storeIds().length > 0) {
                 <button class="btn ghost sm" style="margin-left:8px" [disabled]="addingLocation" (click)="addLocation()"
-                  title="Dodaj kolejną lokalizację swojego sklepu">+ Lokalizacja</button>
+                  title="Dodaj lokalizację sieci (klient widzi jeden sklep, zamówienia trafiają do lokalizacji automatycznie)">+ Lokalizacja</button>
               }
             </div>
           }
@@ -269,7 +270,7 @@ export class App {
   twoFaToken = '';
   twoFaCode = '';
 
-  stores: StoreDto[] = [];
+  stores: StoreTreeNode[] = [];
   selectedStoreId = '';
   addingLocation = false;
 
@@ -372,9 +373,14 @@ export class App {
   loadStores() {
     // Dostawca nie zarządza katalogiem sklepów — nie pobiera listy do przełącznika.
     if (this.api.isDriver() && !this.api.isAdmin() && !this.api.isStoreAdmin()) return;
-    this.api.getPublic<StoreDto[]>('/catalog/stores?onlyActive=false').subscribe(all => {
-      // Administrator sklepu widzi tylko swoje sklepy; administrator serwisu — wszystkie.
-      const s = this.api.isAdmin() ? all : all.filter(x => this.api.storeIds().includes(x.id));
+    // Drzewo sklepów z zakresem wg roli (admin — wszystko; właściciel sieci — witryna + lokalizacje; pracownik
+    // lokalizacji — jego lokalizacja). Witryna widoczna jako kontekst (canManage=false) nie trafia do przełącznika.
+    this.api.get<StoreTreeNode[]>('/catalog/admin/store-tree').subscribe(all => {
+      this.api.storeTree.set(all);
+      const roots = all.filter(n => n.canManage && !n.parentStoreId);
+      const s: StoreTreeNode[] = [];
+      for (const r of roots) { s.push(r); s.push(...all.filter(n => n.canManage && n.parentStoreId === r.id)); }
+      s.push(...all.filter(n => n.canManage && n.parentStoreId && !roots.some(r => r.id === n.parentStoreId)));
       this.stores = s;
       const stillThere = s.some(x => x.id === this.selectedStoreId);
       if (!stillThere && s.length) this.selectedStoreId = s[0].id;
@@ -393,13 +399,16 @@ export class App {
 
   // Multi-lokalizacja: właściciel dodaje kolejną lokalizację (nowy sklep przypisany do siebie).
   addLocation() {
-    const name = prompt('Nazwa nowej lokalizacji (np. „Rapacz — Rynek 5")');
+    // Sieć sklepów: lokalizacja jest podrzędna wobec witryny (wybranego sklepu albo witryny wybranej lokalizacji).
+    const current = this.api.node(this.selectedStoreId);
+    const parentId = current?.parentStoreId ?? current?.id;
+    const name = prompt('Nazwa lokalizacji widoczna tylko dla sklepu (np. „Raba Wyżna")');
     if (name === null || !name.trim()) return;
-    const city = prompt('Miasto lokalizacji');
+    const city = prompt('Miejscowość lokalizacji');
     if (city === null || !city.trim()) return;
     this.addingLocation = true;
     this.api.post<StoreDto>('/merchant/stores', {
-      name: name.trim(), city: city.trim(), commissionRate: 0.10, minimumOrderValue: 0,
+      name: name.trim(), city: city.trim(), commissionRate: 0.10, minimumOrderValue: 0, parentStoreId: parentId,
     }).subscribe({
       next: created => {
         // Token nie zawiera jeszcze nowego store_id — odśwież, potem pokaż i wybierz lokalizację.

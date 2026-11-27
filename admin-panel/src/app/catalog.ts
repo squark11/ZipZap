@@ -20,6 +20,13 @@ export function decodeCsv(buf: ArrayBuffer): string {
   selector: 'app-catalog',
   imports: [CommonModule, FormsModule],
   template: `
+  @if (isLocation()) {
+    <div class="card pad" style="margin-bottom:16px">
+      <strong>Oferta jest wspólna dla sieci</strong>
+      <div class="muted" style="font-size:13px;margin-top:4px">Produkty, ceny, kategorie i import edytujesz w witrynie sieci
+        (przełącznik sklepu u góry). Lokalizacja realizuje zamówienia z tej wspólnej oferty.</div>
+    </div>
+  } @else {
   <div class="page-head">
     <h1>Oferta</h1>
     <div class="controls">
@@ -176,6 +183,7 @@ export function decodeCsv(buf: ArrayBuffer): string {
       </tbody>
     </table>
   </div>
+  }
   `,
 })
 export class CatalogComponent {
@@ -202,8 +210,11 @@ export class CatalogComponent {
     effect(() => { const id = this.storeId(); if (id) { this.load(); this.clearImport(); } });
   }
 
+  isLocation() { return this.api.isLocation(this.storeId()); }
+
   load() {
     const id = this.storeId();
+    if (this.isLocation()) { this.categories = []; this.products = []; return; }
     this.api.getPublic<CategoryDto[]>(`/catalog/stores/${id}/categories`).subscribe(c => this.categories = c);
     this.api.getPublic<PlatformCategoryDto[]>(`/catalog/platform-categories`).subscribe(p => this.platformCategories = p);
     this.api.getPublic<ProductDto[]>(`/catalog/stores/${id}/products`).subscribe(p => this.products = p);

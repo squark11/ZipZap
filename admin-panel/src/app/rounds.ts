@@ -371,7 +371,8 @@ export class RoundsComponent {
   }
 
   private loadProducts(storeId: string) {
-    this.api.getPublic<ProductDto[]>(`/catalog/stores/${storeId}/products`).subscribe({
+    // Lokalizacja sieci nie ma własnej oferty — zamienniki z oferty witryny.
+    this.api.getPublic<ProductDto[]>(`/catalog/stores/${this.api.offerStoreId(storeId)}/products`).subscribe({
       next: p => this.products = p, error: () => this.products = [],
     });
   }
