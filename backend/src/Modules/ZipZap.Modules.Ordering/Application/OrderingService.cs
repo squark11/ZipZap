@@ -659,11 +659,19 @@ public sealed class OrderingService
         var serving = covering.Where(z => z.Covers(postal)).OrderBy(z => z.Name).ToList();
         var zoneIds = serving.Select(z => z.Id).ToHashSet();
         var optionZones = serving.Select(z => new DeliveryOptionZoneDto(z.Id, "Dostawa", z.DeliveryFee)).ToList();
-        var slots = (await ListAvailableSlotsAsync(location, null, null, ct)).Where(t => zoneIds.Contains(t.DeliveryZoneId))
-            .Select(t => new DeliveryOptionSlotDto(t.Id, t.DeliveryZoneId, t.Date, t.StartTime, t.EndTime, t.MaxOrders, t.ReservedCount, t.RemainingCapacity))
-            .ToList();
         var round = await _rounds.PreviewAsync(location, ct);
-        return new DeliveryOptionsDto(true, null, optionZones, slots, round.IsSuccess ? round.Value : null);
+        var preview = round.IsSuccess ? round.Value : null;
+        // Tylko terminy, które checkout przyjmie: start okna od najwcześniejszej dostawy po rundzie (czas lokalny sieci);
+        // bez dostępnej rundy — żadnych (zamówienie i tak zostałoby odrzucone).
+        var earliest = preview is { Available: true } ? preview.EarliestDelivery : null;
+        var slots = earliest is null
+            ? new List<DeliveryOptionSlotDto>()
+            : (await ListAvailableSlotsAsync(location, null, null, ct))
+                .Where(t => zoneIds.Contains(t.DeliveryZoneId)
+                    && (t.Date > earliest.LocalDate || (t.Date == earliest.LocalDate && t.StartTime >= earliest.LocalTime)))
+                .Select(t => new DeliveryOptionSlotDto(t.Id, t.DeliveryZoneId, t.Date, t.StartTime, t.EndTime, t.MaxOrders, t.ReservedCount, t.RemainingCapacity))
+                .ToList();
+        return new DeliveryOptionsDto(true, null, optionZones, slots, preview);
     }
 
     // ---------------- Pomocnicze ----------------

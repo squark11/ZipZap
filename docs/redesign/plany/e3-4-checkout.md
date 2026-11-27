@@ -1,8 +1,37 @@
 # Plan E3-4 — Checkout w 3 krokach (Adres → Termin → Podsumowanie)
 
-Status: **zatwierdzony przez Codexa** (10 rund, 2026-11-27; rundy 6–10 po dodaniu wymagania właściciela „lejek bez
-przewijania", pkt 3a). Przebieg: `raporty/e3-4-plan-codex.md`. Przed kodowaniem. Zadanie oznaczone w planie jako **wysokie ryzyko — osobny
+Status: zatwierdzony przez Codexa (10 rund) → **zmieniony po decyzji „sieć sklepów" (pkt 0) — ponowny przegląd**.
+Wcześniej: rundy 6–10 po dodaniu wymagania właściciela „lejek bez
+przewijania", pkt 3a. Przebieg: `raporty/e3-4-plan-codex.md`. Przed kodowaniem. Zadanie oznaczone w planie jako **wysokie ryzyko — osobny
 przegląd Codexa**. Tylko aplikacja (`mobile/`); serwer, panel i baza bez zmian.
+
+## 0. Zmiana po decyzji „sieć sklepów" (2026-11-27, plan `plany/siec-sklepow.md`)
+
+Właściciel zdecydował: klient widzi jedną witrynę sieci („Rapacz Market"), a lokalizację realizującą wybiera serwer
+z kodu pocztowego. Serwer jest już zaimplementowany (lokalna gałąź `siec-sklepow`). Dla E3-4 oznacza to **świadome
+zmiany niezmienników 2.1 i 2.3** (poniżej oznaczone „SIEĆ"); pozostałe niezmienniki bez zmian.
+
+- **SIEĆ 2.1 — żądanie:** ciało checkoutu dostaje pola `postalCode` (00-000, zawsze wysyłane przez nową aplikację)
+  i opcjonalnie `latitude`/`longitude` (tylko gdy klient sam włączył lokalizację na Starcie). `deliveryAddress`
+  aplikacja składa ze struktury „{ulica i numer}, {kod} {miejscowość}" — kod w tekście i w polu jest ten sam
+  z konstrukcji. Serwer: sklep pojedynczy jak dotąd; witryna sieci bez `postalCode` → `validation.update_required`.
+- **SIEĆ 2.3 — odczyty:** dla **witryny sieci** strefy, terminy i runda pochodzą z jednego odczytu
+  `GET /ordering/storefronts/{id}/delivery-options?postalCode=&lat=&lng=` (po podaniu kodu w kroku 1; ponownie przy
+  zmianie kodu), zamiast `zones`/`slots`/`purchasing-round` — te dla lokalizacji zwracają klientowi 404. Dla sklepu
+  pojedynczego (bez lokalizacji) odczyty bez zmian. Rozpoznanie: `delivery-options` działa także dla sklepu
+  pojedynczego (lokalizacja = sam sklep), więc aplikacja używa go **zawsze** — jedna ścieżka; `zones`/`slots`/
+  `purchasing-round` przestają być używane przez checkout. Bramki 2.10 (aktualność wyboru) stosują się do wyniku
+  `delivery-options` tak samo jak do dawnych odczytów (ładowanie/odświeżanie/błąd blokuje, wybór spoza aktualnej
+  listy czyszczony, w tym po zmianie kodu pocztowego).
+- **Krok 1:** pola „Ulica i numer", „Kod pocztowy" (00-000, walidacja formatu, wstępnie z nagłówka Startu, jeśli
+  podany), „Miejscowość", „Telefon"; strefa z `delivery-options` (zwykle jedna — „Dostawa · 9,90 zł"), wybierana
+  dotknięciem jak dotąd. `served: false` → komunikat w kroku 1 „Ten sklep nie dowozi jeszcze pod ten kod pocztowy".
+  Rachunek wysokości 3a aktualizowany: 4 pola × 56 + odstępy 3 × 12 + etykieta strefy 20 + 8 + 1 strefa 48 + górny
+  odstęp 16 = 352 px < 428 px (do 2 stref: 400 px; przy 3–4 strefach — nie dotyczy pilota sieci, w którym
+  `delivery-options` zwraca strefy jednej lokalizacji obejmujące kod — w danych Rapacza dokładnie jedna).
+- Nigdzie w UI klienta nazwy ani adresu lokalizacji (serwer ich nie zwraca).
+- Testy dodatkowe: kształt żądania z `postalCode` i złożonym adresem; zmiana kodu → ponowny odczyt i wyczyszczony
+  wybór strefy/terminu; `served: false`; `validation.update_required` nie występuje w nowej aplikacji.
 
 ## 1. Cel
 

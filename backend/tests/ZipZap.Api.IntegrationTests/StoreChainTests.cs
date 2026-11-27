@@ -158,9 +158,17 @@ public sealed class StoreChainTests
     {
         var c = await ChainAsync();
         var anon = _f.Anon();
+        // Termin dziś 00:00 jest przed najbliższą rundą — checkout by go odrzucił, więc opcje go nie pokazują.
+        var early = await _f.Authed(c.AdminToken).PostAsJsonAsync($"/api/ordering/stores/{c.LocB}/slots", new
+        {
+            deliveryZoneId = c.ZoneB, date = DateOnly.FromDateTime(DateTime.UtcNow.Date).ToString("yyyy-MM-dd"),
+            startTime = "00:00:00", endTime = "01:00:00", maxOrders = 20,
+        });
+        early.EnsureSuccessStatusCode();
+        var earlyId = (await early.Content.ReadFromJsonAsync<IdDto>())!.id;
         // 34-700 obejmuje tylko B.
         var onlyB = await anon.GetStringAsync($"/api/ordering/storefronts/{c.Storefront}/delivery-options?postalCode=34700");
-        onlyB.Should().Contain(c.ZoneB.ToString()).And.Contain(c.SlotB.ToString());
+        onlyB.Should().Contain(c.ZoneB.ToString()).And.Contain(c.SlotB.ToString()).And.NotContain(earlyId.ToString());
         onlyB.Should().NotContain(c.LocB.ToString()).And.NotContain("Rabka IT").And.NotContain("Rabka\"");
         // 34-721 obejmują A i B: bez położenia → priorytet (A = 1).
         var tie = await anon.GetStringAsync($"/api/ordering/storefronts/{c.Storefront}/delivery-options?postalCode=34-721");
