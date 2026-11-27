@@ -47,6 +47,11 @@ public sealed class CatalogDbContext : DbContext, IOutboxDbContext
             e.HasIndex(s => s.SupportCode).IsUnique().HasFilter("\"SupportCode\" IS NOT NULL");
             e.Property(s => s.LogoUrl).HasMaxLength(500);
             e.Property(s => s.CoverUrl).HasMaxLength(500);
+            // Sieć sklepów: lokalizacja → witryna (jeden poziom, bez kaskady; rodzic ≠ sam sklep).
+            e.HasOne<Store>().WithMany().HasForeignKey(s => s.ParentStoreId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(s => s.ParentStoreId);
+            e.ToTable(t => t.HasCheckConstraint("CK_stores_parent_not_self", "\"ParentStoreId\" IS NULL OR \"ParentStoreId\" <> \"Id\""));
+            e.Ignore(s => s.IsLocation);
             e.Property(s => s.DeliveryNote).HasMaxLength(Store.DeliveryNoteMaxLength);
             e.Property(s => s.Latitude);
             e.Property(s => s.Longitude);

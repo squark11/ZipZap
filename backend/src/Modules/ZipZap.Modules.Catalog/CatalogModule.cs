@@ -24,6 +24,7 @@ public static class CatalogModule
         services.AddModuleOutbox<CatalogDbContext>(); // procesor + wgląd administratora
         services.AddScoped<IModuleDbMigrator, EfCoreModuleMigrator<CatalogDbContext>>();
         services.AddScoped<CatalogService>();
+        services.AddScoped<ZipZap.BuildingBlocks.MultiTenancy.IStoreHierarchy, CatalogStoreHierarchy>();
         // Retencja liczników wejść (dzienne > 90 dni → sumy miesięczne), raz na dobę.
         services.AddHostedService<StoreEntryRetentionService>();
 

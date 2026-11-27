@@ -25,6 +25,15 @@ public sealed record CategoryDto(Guid Id, Guid StoreId, string Name, int SortOrd
         new(c.Id, c.StoreId, c.Name, c.SortOrder, c.ParentId, c.PlatformCategoryKey);
 }
 
+/// <summary>Węzeł drzewa sklepów dla panelu (zalogowany): witryna/sklep pojedynczy albo lokalizacja z adresem.</summary>
+public sealed record StoreTreeNodeDto(
+    Guid Id, string Name, string Slug, string City, string? Address, bool IsActive, string Status,
+    Guid? ParentStoreId, int FulfillmentPriority, double? Latitude, double? Longitude, bool CanManage)
+{
+    public static StoreTreeNodeDto From(Store s, bool canManage) => new(s.Id, s.Name, s.Slug, s.City, s.Address,
+        s.IsActive, s.Status.ToString(), s.ParentStoreId, s.FulfillmentPriority, s.Latitude, s.Longitude, canManage);
+}
+
 /// <summary>Kategoria platformy (F-6). Klucz = nazwa ikony w aplikacji.</summary>
 public sealed record PlatformCategoryDto(string Key, string Name, int SortOrder, bool IsActive)
 {

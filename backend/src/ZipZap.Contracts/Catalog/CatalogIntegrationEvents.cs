@@ -9,13 +9,17 @@ namespace ZipZap.Contracts.Catalog;
 // dotrzeć w innej kolejności (kilka instancji, ponowienie po błędzie, ręczne ponowienie) — konsument stosuje tylko
 // wersję nowszą niż już znana. 0 = zdarzenie sprzed wersjonowania (stare wiadomości w outboxie).
 
+// Sieć sklepów: ParentStoreId (witryna lokalizacji; null = witryna / sklep pojedynczy), współrzędne i kolejność
+// przydziału — dla routera zamówień w Ordering. Pola opcjonalne: stare wiadomości z outboxu ich nie mają.
 public sealed record StoreRegistered(
     Guid StoreId, string Name, string Slug, decimal CommissionRate, string City, bool IsActive,
-    string Status, decimal MinimumOrderValue, int AggregateVersion = 0) : IntegrationEvent;
+    string Status, decimal MinimumOrderValue, int AggregateVersion = 0,
+    Guid? ParentStoreId = null, double? Latitude = null, double? Longitude = null, int FulfillmentPriority = 0) : IntegrationEvent;
 
 public sealed record StoreUpdated(
     Guid StoreId, decimal CommissionRate, bool IsActive,
-    string Status, decimal MinimumOrderValue, int AggregateVersion = 0) : IntegrationEvent;
+    string Status, decimal MinimumOrderValue, int AggregateVersion = 0,
+    Guid? ParentStoreId = null, double? Latitude = null, double? Longitude = null, int FulfillmentPriority = 0) : IntegrationEvent;
 
 public sealed record ProductPublished(
     Guid ProductId, Guid StoreId, string Name, decimal Price, string Currency, string Unit, bool IsAvailable,

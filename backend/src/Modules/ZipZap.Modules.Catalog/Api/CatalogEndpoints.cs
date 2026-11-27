@@ -50,14 +50,24 @@ public static class CatalogEndpoints
         }).RequireAuthorization();
 
         group.MapGet("/stores/{storeId:guid}/categories", async (Guid storeId, CatalogService svc, CancellationToken ct) =>
-            Results.Ok(await svc.ListCategoriesAsync(storeId, ct)));
+        {
+            var result = await svc.ListCategoriesAsync(storeId, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Problem(result.Error);
+        });
 
         // Wspólne kategorie platformy (F-6) — chipy na Starcie aplikacji; tylko aktywne.
         group.MapGet("/platform-categories", async (CatalogService svc, CancellationToken ct) =>
             Results.Ok(await svc.ListPlatformCategoriesAsync(false, ct)));
 
         group.MapGet("/stores/{storeId:guid}/products", async (Guid storeId, Guid? categoryId, CatalogService svc, CancellationToken ct) =>
-            Results.Ok(await svc.ListProductsAsync(storeId, categoryId, ct)));
+        {
+            var result = await svc.ListProductsPublicAsync(storeId, categoryId, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Problem(result.Error);
+        });
+
+        // Drzewo sklepów (witryny i lokalizacje z adresami) — tylko zalogowani pracownicy; zakres wg roli (panel).
+        group.MapGet("/admin/store-tree", async (CatalogService svc, CancellationToken ct) =>
+            Results.Ok(await svc.GetStoreTreeAsync(ct))).RequireAuthorization("StoreEmployee");
 
         group.MapGet("/products/{id:guid}", async (Guid id, CatalogService svc, CancellationToken ct) =>
         {
@@ -95,14 +105,18 @@ public static class CatalogEndpoints
         {
             var result = await svc.CreateStoreAsync(
                 req.Name, req.Slug, req.Description, req.City, req.Address, req.Phone,
-                req.CommissionRate, req.MinimumOrderValue, ct, req.LogoUrl, req.Latitude, req.Longitude);
+                req.CommissionRate, req.MinimumOrderValue, ct, req.LogoUrl, req.Latitude, req.Longitude,
+                parentStoreId: req.ParentStoreId, fulfillmentPriority: req.FulfillmentPriority);
             return result.IsSuccess ? Results.Ok(result.Value) : Problem(result.Error);
         }).RequireAuthorization("Admin");
 
         group.MapPatch("/stores/{storeId:guid}", async (Guid storeId, UpdateStoreRequest req, CatalogService svc, IAuditLogger audit, CancellationToken ct) =>
         {
+            // Witryna lokalizacji jest niezmienna (od niej zależy zakres uprawnień właściciela sieci).
+            if (req.ParentStoreId is not null)
+                return Results.Problem(detail: "Witryny lokalizacji nie można zmienić.", statusCode: 400, title: "validation");
             var result = await svc.UpdateStoreAsync(storeId, req.CommissionRate, req.IsActive, req.Status, req.MinimumOrderValue, ct,
-                req.LogoUrl, req.Latitude, req.Longitude, req.CoverUrl, req.DeliveryNote);
+                req.LogoUrl, req.Latitude, req.Longitude, req.CoverUrl, req.DeliveryNote, req.FulfillmentPriority);
             if (result.IsSuccess)
                 await audit.LogAsync("store.updated", "store", storeId.ToString(), storeId,
                     new { req.CommissionRate, req.IsActive, req.Status, req.MinimumOrderValue, req.LogoUrl, req.Latitude, req.Longitude,

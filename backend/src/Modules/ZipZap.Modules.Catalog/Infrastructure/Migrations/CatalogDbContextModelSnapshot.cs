@@ -291,6 +291,9 @@ namespace ZipZap.Modules.Catalog.Infrastructure.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("text");
 
+                    b.Property<int>("FulfillmentPriority")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
@@ -316,6 +319,9 @@ namespace ZipZap.Modules.Catalog.Infrastructure.Migrations
                         .HasMaxLength(15)
                         .HasColumnType("character varying(15)");
 
+                    b.Property<Guid?>("ParentStoreId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Phone")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
@@ -340,6 +346,8 @@ namespace ZipZap.Modules.Catalog.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ParentStoreId");
+
                     b.HasIndex("Slug")
                         .IsUnique();
 
@@ -347,7 +355,10 @@ namespace ZipZap.Modules.Catalog.Infrastructure.Migrations
                         .IsUnique()
                         .HasFilter("\"SupportCode\" IS NOT NULL");
 
-                    b.ToTable("stores", "catalog");
+                    b.ToTable("stores", "catalog", t =>
+                        {
+                            t.HasCheckConstraint("CK_stores_parent_not_self", "\"ParentStoreId\" IS NULL OR \"ParentStoreId\" <> \"Id\"");
+                        });
                 });
 
             modelBuilder.Entity("ZipZap.Modules.Catalog.Domain.StoreEntryMonthlyStat", b =>
@@ -408,6 +419,14 @@ namespace ZipZap.Modules.Catalog.Infrastructure.Migrations
                     b.HasKey("StoreId", "Source");
 
                     b.ToTable("store_qr_sources", "catalog");
+                });
+
+            modelBuilder.Entity("ZipZap.Modules.Catalog.Domain.Store", b =>
+                {
+                    b.HasOne("ZipZap.Modules.Catalog.Domain.Store", null)
+                        .WithMany()
+                        .HasForeignKey("ParentStoreId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }

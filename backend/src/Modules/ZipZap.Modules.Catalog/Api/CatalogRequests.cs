@@ -5,12 +5,14 @@ namespace ZipZap.Modules.Catalog.Api;
 public sealed record CreateStoreRequest(
     string Name, string? Slug, string? Description, string City, string? Address, string? Phone,
     decimal CommissionRate, decimal MinimumOrderValue,
-    string? LogoUrl = null, double? Latitude = null, double? Longitude = null);
+    string? LogoUrl = null, double? Latitude = null, double? Longitude = null,
+    Guid? ParentStoreId = null, int FulfillmentPriority = 0);
 
 public sealed record UpdateStoreRequest(
     decimal? CommissionRate, bool? IsActive, string? Status, decimal? MinimumOrderValue,
     string? LogoUrl = null, double? Latitude = null, double? Longitude = null,
-    string? CoverUrl = null, string? DeliveryNote = null);
+    string? CoverUrl = null, string? DeliveryNote = null,
+    int? FulfillmentPriority = null, Guid? ParentStoreId = null);
 
 public sealed record CreateCategoryRequest(string Name, int SortOrder, Guid? ParentId, string? PlatformCategoryKey = null);
 

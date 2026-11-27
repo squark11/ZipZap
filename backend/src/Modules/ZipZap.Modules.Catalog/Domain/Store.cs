@@ -22,6 +22,17 @@ public sealed class Store : AggregateRoot
     /// <summary>Logo sklepu (URL) — branding widoczny dla klienta. Puste = brak.</summary>
     public string? LogoUrl { get; private set; }
 
+    /// <summary>
+    /// Sieć sklepów: witryna-rodzic tej lokalizacji (null = witryna albo sklep pojedynczy). Ustawiane tylko przy
+    /// utworzeniu lokalizacji — niezmienne (od tego zależy zakres uprawnień właściciela sieci).
+    /// </summary>
+    public Guid? ParentStoreId { get; private set; }
+
+    /// <summary>Kolejność przydziału zamówień między lokalizacjami sieci, gdy nie znamy położenia klienta (mniejsza = pierwsza).</summary>
+    public int FulfillmentPriority { get; private set; }
+
+    public bool IsLocation => ParentStoreId.HasValue;
+
     /// <summary>Okładka sklepu (URL, zdjęcie 16:9) na karcie w aplikacji klienta (F-5). Puste = karta z logo.</summary>
     public string? CoverUrl { get; private set; }
 
@@ -108,6 +119,16 @@ public sealed class Store : AggregateRoot
 
     public void SetLogoUrl(string? logoUrl)
         => LogoUrl = string.IsNullOrWhiteSpace(logoUrl) ? null : logoUrl.Trim();
+
+    /// <summary>Jednorazowe przypięcie lokalizacji do witryny — tylko przy tworzeniu (patrz CatalogService).</summary>
+    internal void AttachToParent(Guid parentStoreId)
+    {
+        if (ParentStoreId.HasValue) throw new InvalidOperationException("Lokalizacja ma już witrynę — nie można jej zmienić.");
+        if (parentStoreId == Id) throw new InvalidOperationException("Sklep nie może być swoją witryną.");
+        ParentStoreId = parentStoreId;
+    }
+
+    public void SetFulfillmentPriority(int priority) => FulfillmentPriority = priority;
 
     public void SetCoverUrl(string? coverUrl)
         => CoverUrl = string.IsNullOrWhiteSpace(coverUrl) ? null : coverUrl.Trim();

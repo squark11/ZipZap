@@ -49,10 +49,13 @@ public sealed class CatalogService
     /// Lista sklepów. Gdy podano współrzędne klienta (lat/lng), liczy odległość (Haversine)
     /// i sortuje od najbliższego — sklepy bez współrzędnych trafiają na koniec.
     /// </summary>
-    public async Task<IReadOnlyList<StoreDto>> ListStoresAsync(bool onlyActive, double? lat, double? lng, CancellationToken ct)
+    public async Task<IReadOnlyList<StoreDto>> ListStoresAsync(bool onlyActive, double? lat, double? lng, CancellationToken ct,
+        bool includeLocations = false)
     {
         var query = _db.Stores.AsNoTracking().IgnoreQueryFilters();
         if (onlyActive) query = query.Where(s => s.IsActive);
+        // Sieć sklepów: lokalizacje są niewidoczne dla klienta — lista pokazuje witryny i sklepy pojedyncze.
+        if (!includeLocations) query = query.Where(s => s.ParentStoreId == null);
 
         if (lat is not (>= -90 and <= 90) || lng is not (>= -180 and <= 180))
         {
@@ -108,7 +111,9 @@ public sealed class CatalogService
         return r * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
     }
 
-    public async Task<Result<StoreDto>> GetStoreAsync(string idOrSlug, CancellationToken ct)
+    /// <param name="resolveLocationToStorefront">Publicznie true: lokalizacja sieci zwraca swoją witrynę (adres
+    /// lokalizacji nie wycieka, stare QR lokalizacji otwierają witrynę). Wewnętrznie (gotowość, seed) false.</param>
+    public async Task<Result<StoreDto>> GetStoreAsync(string idOrSlug, CancellationToken ct, bool resolveLocationToStorefront = true)
     {
         var query = _db.Stores.AsNoTracking().IgnoreQueryFilters();
         Store? store = Guid.TryParse(idOrSlug, out var id)
@@ -116,6 +121,11 @@ public sealed class CatalogService
             : await query.FirstOrDefaultAsync(s => s.Slug == idOrSlug, ct);
 
         if (store is null) return Error.NotFound("Sklep nie istnieje.");
+        if (resolveLocationToStorefront && store.ParentStoreId is Guid parentId)
+        {
+            store = await query.FirstOrDefaultAsync(s => s.Id == parentId, ct);
+            if (store is null) return Error.NotFound("Sklep nie istnieje.");
+        }
         return (await WithPlatformCategoriesAsync(new[] { (store, (double?)null) }, ct))[0];
     }
 
@@ -258,11 +268,28 @@ public sealed class CatalogService
         return new string(bytes.Select(b => alphabet[b % alphabet.Length]).ToArray());
     }
 
-    public async Task<IReadOnlyList<CategoryDto>> ListCategoriesAsync(Guid storeId, CancellationToken ct)
-        => await _db.Categories.AsNoTracking().IgnoreQueryFilters()
+    /// <summary>Czy sklep jest lokalizacją sieci (nie ma własnego katalogu — oferta jest w witrynie).</summary>
+    public Task<bool> IsLocationAsync(Guid storeId, CancellationToken ct)
+        => _db.Stores.AsNoTracking().IgnoreQueryFilters().AnyAsync(s => s.Id == storeId && s.ParentStoreId != null, ct);
+
+    /// <summary>Witryna lokalizacji albo null (autorytatywne źródło dla <see cref="IStoreHierarchy"/>).</summary>
+    public Task<Guid?> GetParentStoreIdAsync(Guid storeId, CancellationToken ct)
+        => _db.Stores.AsNoTracking().IgnoreQueryFilters().Where(s => s.Id == storeId).Select(s => s.ParentStoreId).FirstOrDefaultAsync(ct);
+
+    public async Task<Result<IReadOnlyList<CategoryDto>>> ListCategoriesAsync(Guid storeId, CancellationToken ct)
+    {
+        if (await IsLocationAsync(storeId, ct)) return Error.NotFound("Sklep nie istnieje.");
+        return await _db.Categories.AsNoTracking().IgnoreQueryFilters()
             .Where(c => c.StoreId == storeId)
             .OrderBy(c => c.SortOrder).ThenBy(c => c.Name)
             .Select(c => CategoryDto.From(c)).ToListAsync(ct);
+    }
+
+    public async Task<Result<IReadOnlyList<ProductDto>>> ListProductsPublicAsync(Guid storeId, Guid? categoryId, CancellationToken ct)
+    {
+        if (await IsLocationAsync(storeId, ct)) return Error.NotFound("Sklep nie istnieje.");
+        return Result.Success(await ListProductsAsync(storeId, categoryId, ct));
+    }
 
     public async Task<IReadOnlyList<ProductDto>> ListProductsAsync(Guid storeId, Guid? categoryId, CancellationToken ct)
     {
@@ -275,7 +302,30 @@ public sealed class CatalogService
     {
         var product = await _db.Products.AsNoTracking().IgnoreQueryFilters()
             .FirstOrDefaultAsync(p => p.Id == id, ct);
-        return product is null ? Error.NotFound("Produkt nie istnieje.") : ProductDto.From(product);
+        // Produkt lokalizacji (sprzed przepięcia do sieci) — publicznie nie istnieje; oferta jest w witrynie.
+        if (product is null || await IsLocationAsync(product.StoreId, ct)) return Error.NotFound("Produkt nie istnieje.");
+        return ProductDto.From(product);
+    }
+
+    /// <summary>
+    /// Drzewo sklepów dla panelu: Admin — wszystko; pracownik witryny — witryna + jej lokalizacje; pracownik lokalizacji —
+    /// tylko jego lokalizacje (+ witryna jako kontekst tylko do odczytu, CanManage = false).
+    /// </summary>
+    public async Task<IReadOnlyList<StoreTreeNodeDto>> GetStoreTreeAsync(CancellationToken ct)
+    {
+        var all = _db.Stores.AsNoTracking().IgnoreQueryFilters();
+        if (_currentUser.Roles.Contains("Admin"))
+            return (await all.OrderBy(s => s.ParentStoreId).ThenBy(s => s.FulfillmentPriority).ThenBy(s => s.Name).ToListAsync(ct))
+                .Select(s => StoreTreeNodeDto.From(s, true)).ToList();
+        var mine = _currentUser.StoreIds.ToList();
+        var stores = await all.Where(s => mine.Contains(s.Id) || (s.ParentStoreId != null && mine.Contains(s.ParentStoreId.Value)))
+            .ToListAsync(ct);
+        var parentIds = stores.Where(s => s.ParentStoreId != null).Select(s => s.ParentStoreId!.Value)
+            .Where(p => stores.All(s => s.Id != p)).Distinct().ToList();
+        var contextParents = await all.Where(s => parentIds.Contains(s.Id)).ToListAsync(ct);
+        return stores.Select(s => StoreTreeNodeDto.From(s, true))
+            .Concat(contextParents.Select(s => StoreTreeNodeDto.From(s, false)))
+            .OrderBy(n => n.ParentStoreId).ThenBy(n => n.FulfillmentPriority).ThenBy(n => n.Name).ToList();
     }
 
     // ---------- Zapisy ----------
@@ -283,9 +333,17 @@ public sealed class CatalogService
     public async Task<Result<StoreDto>> CreateStoreAsync(
         string name, string? slug, string? description, string city, string? address, string? phone,
         decimal commissionRate, decimal minimumOrderValue, CancellationToken ct,
-        string? logoUrl = null, double? latitude = null, double? longitude = null, string? nip = null)
+        string? logoUrl = null, double? latitude = null, double? longitude = null, string? nip = null,
+        Guid? parentStoreId = null, int fulfillmentPriority = 0)
     {
         if (string.IsNullOrWhiteSpace(name)) return Error.Validation("Nazwa sklepu jest wymagana.");
+        if (parentStoreId is Guid pid)
+        {
+            // Sieć: jeden poziom — rodzic musi istnieć i sam nie być lokalizacją; uprawnienie sprawdza wywołujący endpoint.
+            var parent = await _db.Stores.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(s => s.Id == pid, ct);
+            if (parent is null) return Error.Validation("Witryna sieci nie istnieje.");
+            if (parent.ParentStoreId is not null) return Error.Validation("Lokalizacja nie może mieć własnych lokalizacji.");
+        }
         if (commissionRate is < 0 or > 1) return Error.Validation("Prowizja musi być w zakresie 0–1 (np. 0.10).");
         if (minimumOrderValue < 0) return Error.Validation("Minimalna wartość zamówienia nie może być ujemna.");
 
@@ -294,6 +352,8 @@ public sealed class CatalogService
             return Error.Conflict($"Sklep o slug '{finalSlug}' już istnieje.");
 
         var store = Store.Create(name, finalSlug, description, city, address, phone, commissionRate, minimumOrderValue, nip);
+        if (parentStoreId is Guid parentId) store.AttachToParent(parentId);
+        store.SetFulfillmentPriority(fulfillmentPriority);
         store.SetLogoUrl(logoUrl);
         if (latitude.HasValue && longitude.HasValue)
         {
@@ -316,7 +376,7 @@ public sealed class CatalogService
     public async Task<Result<StoreDto>> UpdateStoreAsync(
         Guid storeId, decimal? commissionRate, bool? isActive, string? status, decimal? minimumOrderValue, CancellationToken ct,
         string? logoUrl = null, double? latitude = null, double? longitude = null,
-        string? coverUrl = null, string? deliveryNote = null)
+        string? coverUrl = null, string? deliveryNote = null, int? fulfillmentPriority = null)
     {
         var guard = EnsureCanManageStore(storeId);
         if (guard.IsFailure) return guard.Error;
@@ -346,6 +406,7 @@ public sealed class CatalogService
         }
         // logoUrl != null => ustaw (pusty łańcuch = wyczyść); współrzędne ustawiamy parami.
         if (logoUrl is not null) store.SetLogoUrl(logoUrl);
+        if (fulfillmentPriority.HasValue) store.SetFulfillmentPriority(fulfillmentPriority.Value);
         // Okładka i opis dostawy (F-5): null = bez zmian, pusty łańcuch = wyczyść.
         if (coverUrl is not null)
         {
@@ -395,10 +456,12 @@ public sealed class CatalogService
         var version = store.NextVersion();
         if (isRegistration)
             _db.AddOutboxMessage(new StoreRegistered(store.Id, store.Name, store.Slug, store.CommissionRate,
-                store.City, store.IsActive, store.Status.ToString(), store.MinimumOrderValue, version), _events);
+                store.City, store.IsActive, store.Status.ToString(), store.MinimumOrderValue, version,
+                store.ParentStoreId, store.Latitude, store.Longitude, store.FulfillmentPriority), _events);
         else
             _db.AddOutboxMessage(new StoreUpdated(store.Id, store.CommissionRate, store.IsActive,
-                store.Status.ToString(), store.MinimumOrderValue, version), _events);
+                store.Status.ToString(), store.MinimumOrderValue, version,
+                store.ParentStoreId, store.Latitude, store.Longitude, store.FulfillmentPriority), _events);
     }
 
     /// <summary>

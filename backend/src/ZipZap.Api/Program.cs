@@ -532,9 +532,13 @@ app.MapPost("/api/merchant/stores",
         return Results.Problem(detail: "Brak tożsamości.", statusCode: 401, title: "unauthorized");
     if (!(user.Roles.Contains("Admin") || user.StoreIds.Count > 0))
         return Results.Problem(detail: "Tylko właściciel sklepu może dodać lokalizację.", statusCode: 403, title: "forbidden");
+    // Sieć sklepów: lokalizacja podrzędna tylko w witrynie, którą wywołujący zarządza.
+    if (req.ParentStoreId is Guid parentId && !user.ManagesStore(parentId))
+        return Results.Problem(detail: "Brak dostępu do tej sieci sklepów.", statusCode: 403, title: "forbidden");
 
     var created = await catalog.CreateStoreAsync(req.Name, req.Slug, req.Description, req.City, req.Address, req.Phone,
-        req.CommissionRate, req.MinimumOrderValue, ct, req.LogoUrl, req.Latitude, req.Longitude);
+        req.CommissionRate, req.MinimumOrderValue, ct, req.LogoUrl, req.Latitude, req.Longitude,
+        parentStoreId: req.ParentStoreId, fulfillmentPriority: req.FulfillmentPriority);
     if (created.IsFailure) return Problem(created.Error);
 
     var assign = await identity.AssignStoreEmployeeAsync(uid, created.Value.Id, ct);
@@ -646,12 +650,14 @@ app.MapGet("/api/stores/{storeId:guid}/readiness",
     if (!user.ManagesStore(storeId))
         return Results.Problem(detail: "Brak dostępu do tego sklepu.", statusCode: 403, title: "forbidden");
 
-    var storeRes = await catalog.GetStoreAsync(storeId.ToString(), ct);
+    var storeRes = await catalog.GetStoreAsync(storeId.ToString(), ct, resolveLocationToStorefront: false);
     if (storeRes.IsFailure)
         return Results.Problem(detail: storeRes.Error.Message, statusCode: storeRes.Error.ToStatusCode(), title: storeRes.Error.Code);
     var store = storeRes.Value;
 
-    var hasProduct = (await catalog.ListProductsAsync(storeId, null, ct)).Any(p => p.IsAvailable);
+    // Lokalizacja sieci nie ma własnej oferty — liczy się oferta witryny.
+    var offerStoreId = await catalog.GetParentStoreIdAsync(storeId, ct) ?? storeId;
+    var hasProduct = (await catalog.ListProductsAsync(offerStoreId, null, ct)).Any(p => p.IsAvailable);
     var hasZone = (await ordering.ListZonesAsync(storeId, ct)).Any(z => z.IsActive);
     var hasSlot = (await ordering.ListAvailableSlotsAsync(storeId, null, null, ct)).Count > 0;
     var legal = await legalStore.GetAsync(storeId, ct);
@@ -707,7 +713,7 @@ app.MapPost("/api/admin/seed/pilot",
     foreach (var s in stores)
     {
         // Istnieje już — odśwież tylko URL-e logo/zdjęć do bieżącego (https za proxy) baseUrl.
-        var existing = await catalog.GetStoreAsync(s.slug, ct);
+        var existing = await catalog.GetStoreAsync(s.slug, ct, resolveLocationToStorefront: false);
         if (existing.IsSuccess)
         {
             var sid = existing.Value.Id;
@@ -774,8 +780,9 @@ app.MapPut("/api/payments/stores/{storeId:guid}/integration",
 
 // Dokumenty prawne sklepu (regulamin / polityka prywatności / RODO) + wymóg akceptacji.
 // Odczyt PUBLICZNY — checkout pokazuje linki i wymóg akceptacji jeszcze przed zalogowaniem.
-app.MapGet("/api/stores/{storeId:guid}/legal", async (Guid storeId, StoreLegalStore store, CancellationToken ct) =>
-    Results.Ok(await store.GetAsync(storeId, ct))).WithTags("Legal");
+// Lokalizacja sieci → dokumenty witryny (spójnie ze szczegółami sklepu; lokalizacja nie ma własnych dokumentów).
+app.MapGet("/api/stores/{storeId:guid}/legal", async (Guid storeId, StoreLegalStore store, IStoreHierarchy hierarchy, CancellationToken ct) =>
+    Results.Ok(await store.GetAsync(await hierarchy.GetParentAsync(storeId, ct) ?? storeId, ct))).WithTags("Legal");
 
 app.MapPut("/api/stores/{storeId:guid}/legal",
     async (Guid storeId, StoreLegal body, ICurrentUser user, StoreLegalStore store, CancellationToken ct) =>
