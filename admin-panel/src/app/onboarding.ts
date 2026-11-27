@@ -251,7 +251,12 @@ export class OnboardingComponent {
           deliveryNote: this.prof.deliveryNote.trim(), status: this.prof.status };
     if (this.prof.latitude != null && this.prof.longitude != null) { body.latitude = this.prof.latitude; body.longitude = this.prof.longitude; }
     this.api.patch(`/catalog/stores/${this.storeId()}`, body).subscribe({
-      next: () => { this.savingP = false; this.savedP = true; setTimeout(() => this.savedP = false, 2000); this.load(); },
+      next: () => {
+        this.savingP = false; this.savedP = true; setTimeout(() => this.savedP = false, 2000);
+        // Lokalizacja czyta profil z drzewa sklepów — najpierw odśwież drzewo, inaczej formularz wróciłby do starych wartości.
+        if (this.isLocation()) this.api.reloadStoreTree().subscribe({ next: () => this.load(), error: () => this.load() });
+        else this.load();
+      },
       error: e => { this.savingP = false; alert(err(e)); },
     });
   }

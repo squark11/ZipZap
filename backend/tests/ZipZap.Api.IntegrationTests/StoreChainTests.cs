@@ -247,6 +247,17 @@ public sealed class StoreChainTests
         (await Checkout(cc, cart, token, c.ZoneB, c.SlotB, "99-999")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         // Nieprawidłowy format kodu → 400.
         (await Checkout(cc, cart, token, c.ZoneB, c.SlotB, "3470")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        // Kod w adresie inny niż kod przydziału → 400 (zamówienie nie trafi do lokalizacji spoza adresu).
+        var mismatch = await cc.PostAsJsonAsync($"/api/ordering/carts/{cart}/checkout", new
+        {
+            token, deliveryZoneId = c.ZoneB, timeSlotId = c.SlotB, deliveryAddress = "Klikuszowa 10, 34-404 Klikuszowa",
+            contactPhone = "600100200", consentAccepted = true, postalCode = "34-700",
+        });
+        mismatch.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await mismatch.Content.ReadAsStringAsync()).Should().Contain("nie zgadza się z adresem");
+        // Nieznana witryna → 404, nie „nie dowozimy".
+        (await _f.Anon().GetAsync($"/api/ordering/storefronts/{Guid.NewGuid()}/delivery-options?postalCode=34-700"))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
@@ -258,6 +269,31 @@ public sealed class StoreChainTests
             termsUrl = "https://rapacz.example.test/regulamin", privacyUrl = "https://rapacz.example.test/prywatnosc", requiresAcceptance = false,
         })).EnsureSuccessStatusCode();
         (await _f.Anon().GetStringAsync($"/api/stores/{c.LocA}/legal")).Should().Contain("rapacz.example.test/regulamin");
+        // Zapis dokumentów lokalizacji byłby martwy (odczyt i zgoda biorą witrynę) — odrzucony.
+        (await _f.Authed(c.AdminToken).PutAsJsonAsync($"/api/stores/{c.LocA}/legal", new
+        {
+            termsUrl = "https://lok.example.test/r", privacyUrl = "https://lok.example.test/p", requiresAcceptance = false,
+        })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Chain_owner_manages_location_profile_readiness_and_support_code()
+    {
+        var c = await ChainAsync();
+        var owner = _f.Authed((await _f.CreateEmployeeAsync(c.AdminToken, c.Storefront.ToString())).accessToken);
+        var empA = _f.Authed((await _f.CreateEmployeeAsync(c.AdminToken, c.LocA.ToString())).accessToken);
+        (await owner.PatchAsync($"/api/catalog/stores/{c.LocB}", JsonContent.Create(new { fulfillmentPriority = 7 })))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await owner.GetAsync($"/api/stores/{c.LocB}/readiness")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await owner.GetAsync($"/api/stores/{c.LocB}/support-code")).StatusCode.Should().Be(HttpStatusCode.OK);
+        // Pracownik lokalizacji nie zarządza sąsiednią lokalizacją ani witryną.
+        (await empA.PatchAsync($"/api/catalog/stores/{c.LocB}", JsonContent.Create(new { fulfillmentPriority = 1 })))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await empA.PatchAsync($"/api/catalog/stores/{c.Storefront}", JsonContent.Create(new { status = "Open" })))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await empA.GetAsync($"/api/stores/{c.LocB}/readiness")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var tree = JsonDocument.Parse(await owner.GetStringAsync("/api/catalog/admin/store-tree")).RootElement.EnumerateArray();
+        tree.Single(n => n.GetProperty("id").GetGuid() == c.LocB).GetProperty("fulfillmentPriority").GetInt32().Should().Be(7);
     }
 
     [Fact]

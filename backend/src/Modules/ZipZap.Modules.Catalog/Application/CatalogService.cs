@@ -170,7 +170,7 @@ public sealed class CatalogService
     /// </summary>
     public async Task<Result<IReadOnlyList<string>>> RegisterQrSourceAsync(Guid storeId, string? source, CancellationToken ct)
     {
-        var guard = EnsureCanManageStore(storeId);
+        var guard = await EnsureCanManageStoreAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
         var label = (source ?? string.Empty).Trim().ToLowerInvariant();
         if (!StoreEntrySource.IsRegistrable(label))
@@ -203,7 +203,7 @@ public sealed class CatalogService
     /// </summary>
     public async Task<Result<StoreEntryStatsDto>> GetEntryStatsAsync(Guid storeId, int days, CancellationToken ct)
     {
-        var guard = EnsureCanManageStore(storeId);
+        var guard = await EnsureCanManageStoreAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
         days = Math.Clamp(days, 1, StoreEntrySource.DailyRetentionDays);
         var since = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-(days - 1));
@@ -236,7 +236,7 @@ public sealed class CatalogService
     /// <summary>Kod wsparcia sklepu (właściciel/Admin); generuje unikalny przy pierwszym pobraniu.</summary>
     public async Task<Result<string>> GetOrCreateSupportCodeAsync(Guid storeId, CancellationToken ct)
     {
-        var guard = EnsureCanManageStore(storeId);
+        var guard = await EnsureCanManageStoreAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
         var store = await _db.Stores.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == storeId, ct);
         if (store is null) return Error.NotFound("Sklep nie istnieje.");
@@ -378,7 +378,7 @@ public sealed class CatalogService
         string? logoUrl = null, double? latitude = null, double? longitude = null,
         string? coverUrl = null, string? deliveryNote = null, int? fulfillmentPriority = null)
     {
-        var guard = EnsureCanManageStore(storeId);
+        var guard = await EnsureCanManageStoreAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
 
         var store = await _db.Stores.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == storeId, ct);
@@ -521,7 +521,7 @@ public sealed class CatalogService
     {
         var category = await _db.Categories.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.Id == categoryId, ct);
         if (category is null) return Error.NotFound("Kategoria nie istnieje.");
-        var guard = EnsureCanManageStore(category.StoreId);
+        var guard = await EnsureCanManageStoreAsync(category.StoreId, ct);
         if (guard.IsFailure) return guard.Error;
         var (ok, resolved, error) = await ResolvePlatformKeyAsync(key, ct);
         if (!ok) return error!;
@@ -543,7 +543,7 @@ public sealed class CatalogService
     public async Task<Result<CategoryDto>> CreateCategoryAsync(
         Guid storeId, string name, int sortOrder, Guid? parentId, CancellationToken ct, string? platformCategoryKey = null)
     {
-        var guard = EnsureCanManageStore(storeId);
+        var guard = await EnsureCanManageStoreAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
         if (await IsLocationAsync(storeId, ct)) return Error.Validation(LocationCatalogMessage);
         if (string.IsNullOrWhiteSpace(name)) return Error.Validation("Nazwa kategorii jest wymagana.");
@@ -563,7 +563,7 @@ public sealed class CatalogService
         decimal price, string? currency, string? unit, int? stockQty, string? imageUrl,
         IReadOnlyList<ProductUnitOption>? unitOptions, CancellationToken ct)
     {
-        var guard = EnsureCanManageStore(storeId);
+        var guard = await EnsureCanManageStoreAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
         if (await IsLocationAsync(storeId, ct)) return Error.Validation(LocationCatalogMessage);
         if (string.IsNullOrWhiteSpace(name)) return Error.Validation("Nazwa produktu jest wymagana.");
@@ -595,7 +595,7 @@ public sealed class CatalogService
         var product = await _db.Products.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == productId, ct);
         if (product is null) return Error.NotFound("Produkt nie istnieje.");
 
-        var guard = EnsureCanManageStore(product.StoreId);
+        var guard = await EnsureCanManageStoreAsync(product.StoreId, ct);
         if (guard.IsFailure) return guard.Error;
         if (price is < 0) return Error.Validation("Cena nie może być ujemna.");
 
@@ -639,7 +639,7 @@ public sealed class CatalogService
     /// </summary>
     public async Task<Result<ImportReport>> ImportProductsAsync(Guid storeId, string content, bool commit, CancellationToken ct)
     {
-        var guard = EnsureCanManageStore(storeId);
+        var guard = await EnsureCanManageStoreAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
         if (await IsLocationAsync(storeId, ct)) return Error.Validation(LocationCatalogMessage);
         if (!await StoreExists(storeId, ct)) return Error.NotFound("Sklep nie istnieje.");
@@ -747,7 +747,7 @@ public sealed class CatalogService
     /// </summary>
     public async Task<Result<string>> ExportProductsAsync(Guid storeId, CancellationToken ct)
     {
-        var guard = EnsureCanManageStore(storeId);
+        var guard = await EnsureCanManageStoreAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
         if (!await StoreExists(storeId, ct)) return Error.NotFound("Sklep nie istnieje.");
 
@@ -791,10 +791,14 @@ public sealed class CatalogService
 
     private const string LocationCatalogMessage = "Oferta jest wspólna dla sieci — edytuj ją w witrynie sieci.";
 
-    private Result EnsureCanManageStore(Guid storeId)
-        => _currentUser.ManagesStore(storeId)
+    /// <summary>Admin / pracownik sklepu albo właściciel sieci (zarządza witryną-rodzicem lokalizacji).</summary>
+    private async Task<Result> EnsureCanManageStoreAsync(Guid storeId, CancellationToken ct)
+    {
+        if (_currentUser.ManagesStore(storeId)) return Result.Success();
+        return _currentUser.IsAuthenticated && await GetParentStoreIdAsync(storeId, ct) is Guid parent && _currentUser.ManagesStore(parent)
             ? Result.Success()
             : Result.Failure(Error.Forbidden("Brak uprawnień do zarządzania tym sklepem."));
+    }
 
     private static string Slugify(string input)
     {

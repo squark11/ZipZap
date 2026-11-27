@@ -263,6 +263,11 @@ public sealed class OrderingService
         {
             if (normalizedPostal is null)
                 return new Error("validation.update_required", "Zaktualizuj aplikację, żeby zamówić w tym sklepie.");
+            // Przydział idzie po kodzie — kod w adresie (gdy jest) musi być ten sam, inaczej zamówienie trafiłoby do
+            // lokalizacji spoza adresu dostawy.
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(deliveryAddress ?? "", @"(?<!\d)\d{2}-\d{3}(?!\d)"))
+                if (m.Value != normalizedPostal)
+                    return Error.Validation("Kod pocztowy nie zgadza się z adresem dostawy — popraw adres albo kod.");
             if (await _router.ResolveAsync(cart.StoreId, normalizedPostal, latitude, longitude, ct) is not Guid location)
                 return Error.Validation("Ten sklep nie dowozi jeszcze pod podany kod pocztowy.");
             fulfillmentStoreId = location;
@@ -663,7 +668,8 @@ public sealed class OrderingService
     public async Task<Result<DeliveryOptionsDto>> GetDeliveryOptionsAsync(Guid storefrontId, string? postalCode, double? lat, double? lng,
         CancellationToken ct)
     {
-        if (await _router.IsLocationAsync(storefrontId, ct)) return Error.NotFound("Sklep nie istnieje.");
+        if (!await _db.CatalogStores.AsNoTracking().AnyAsync(s => s.Id == storefrontId && s.ParentStoreId == null, ct))
+            return Error.NotFound("Sklep nie istnieje."); // nieznany sklep albo lokalizacja sieci
         var postal = FulfillmentRouter.NormalizePostal(postalCode);
         if (postal is null) return Error.Validation("Kod pocztowy ma format 00-000.");
         if (await _router.ResolveAsync(storefrontId, postal, lat, lng, ct) is not Guid location)

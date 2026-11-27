@@ -645,9 +645,10 @@ app.MapGet("/api/stores/serving",
 // Onboarding: status gotowości sklepu do sprzedaży (checklista). Agreguje Catalog + Ordering + dokumenty/integracje.
 app.MapGet("/api/stores/{storeId:guid}/readiness",
     async (Guid storeId, ICurrentUser user, CatalogService catalog, OrderingService ordering,
-           StoreLegalStore legalStore, StoreIntegrationStore integrationStore, CancellationToken ct) =>
+           StoreLegalStore legalStore, StoreIntegrationStore integrationStore, IStoreHierarchy hierarchy, CancellationToken ct) =>
 {
-    if (!user.ManagesStore(storeId))
+    // Sieć sklepów: właściciel witryny widzi gotowość swoich lokalizacji.
+    if (!await user.ManagesStoreOrChainAsync(hierarchy, storeId, ct))
         return Results.Problem(detail: "Brak dostępu do tego sklepu.", statusCode: 403, title: "forbidden");
 
     var storeRes = await catalog.GetStoreAsync(storeId.ToString(), ct, resolveLocationToStorefront: false);
@@ -785,10 +786,13 @@ app.MapGet("/api/stores/{storeId:guid}/legal", async (Guid storeId, StoreLegalSt
     Results.Ok(await store.GetAsync(await hierarchy.GetParentAsync(storeId, ct) ?? storeId, ct))).WithTags("Legal");
 
 app.MapPut("/api/stores/{storeId:guid}/legal",
-    async (Guid storeId, StoreLegal body, ICurrentUser user, StoreLegalStore store, CancellationToken ct) =>
+    async (Guid storeId, StoreLegal body, ICurrentUser user, StoreLegalStore store, IStoreHierarchy hierarchy, CancellationToken ct) =>
 {
     var ok = user.ManagesStore(storeId);
     if (!ok) return Results.Problem(detail: "Brak dostępu do dokumentów tego sklepu.", statusCode: 403, title: "forbidden");
+    // Lokalizacja sieci nie ma własnych dokumentów (odczyt i zgoda w checkoucie biorą dokumenty witryny).
+    if (await hierarchy.GetParentAsync(storeId, ct) is not null)
+        return Results.Problem(detail: "Dokumenty prawne są wspólne dla sieci — ustaw je w witrynie sieci.", statusCode: 400, title: "validation");
     var err = StoreLegalStore.Validate(body);
     if (err is not null) return Results.Problem(detail: err, statusCode: 400, title: "validation");
     return Results.Ok(await store.SaveAsync(storeId, body, ct));

@@ -92,6 +92,10 @@ export class Api {
   isLocation(id: string | null | undefined): boolean { return !!this.node(id)?.parentStoreId; }
   /** Sklep, którego ofertę pokazujemy: witryna dla lokalizacji, sam sklep w pozostałych przypadkach. */
   offerStoreId(id: string): string { return this.node(id)?.parentStoreId ?? id; }
+  /** Ponowne pobranie drzewa sklepów (po zmianie profilu lokalizacji — przełącznik i formularze czytają z drzewa). */
+  reloadStoreTree(): Observable<StoreTreeNode[]> {
+    return this.get<StoreTreeNode[]>('/catalog/admin/store-tree').pipe(tap(t => this.storeTree.set(t)));
+  }
   childrenOf(id: string): StoreTreeNode[] {
     return this.storeTree().filter(n => n.parentStoreId === id).sort((a, b) => a.fulfillmentPriority - b.fulfillmentPriority || a.name.localeCompare(b.name));
   }

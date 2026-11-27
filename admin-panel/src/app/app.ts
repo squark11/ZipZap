@@ -402,6 +402,12 @@ export class App {
     // Sieć sklepów: lokalizacja jest podrzędna wobec witryny (wybranego sklepu albo witryny wybranej lokalizacji).
     const current = this.api.node(this.selectedStoreId);
     const parentId = current?.parentStoreId ?? current?.id;
+    // Pierwsza lokalizacja zamienia sklep pojedynczy w sieć: jego własne strefy przestają działać, zamówienia
+    // trafiają do lokalizacji wg ich stref — do czasu ustawienia stref i terminów lokalizacji sklep nie przyjmie zamówień.
+    if (current && !current.parentStoreId && this.api.childrenOf(current.id).length === 0
+      && !confirm(`„${current.name}" stanie się siecią sklepów. Klient nadal zobaczy jeden sklep, ale zamówienia będą trafiać ` +
+        'do lokalizacji według ich stref dostawy — strefy i terminy samego sklepu przestaną działać. Do czasu ustawienia ' +
+        'stref i terminów nowej lokalizacji sklep nie przyjmie zamówień. Tej zmiany nie można cofnąć. Kontynuować?')) return;
     const name = prompt('Nazwa lokalizacji widoczna tylko dla sklepu (np. „Raba Wyżna")');
     if (name === null || !name.trim()) return;
     const city = prompt('Miejscowość lokalizacji');
