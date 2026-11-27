@@ -25,6 +25,22 @@ public sealed record OrderStatusChangeDto(string? FromStatus, string ToStatus, D
         new(h.FromStatus?.ToString(), h.ToStatus.ToString(), h.ChangedAtUtc);
 }
 
+/// <summary>
+/// Zamówienie dla panelu sklepu: jak <see cref="OrderDto"/> + lokalizacja realizująca („Realizuje: …"). Klient dostaje
+/// wyłącznie <see cref="OrderDto"/> — bez lokalizacji (sieć sklepów: informacja dla sklepów).
+/// </summary>
+public sealed record StoreOrderDto(OrderDto Order, Guid FulfillmentStoreId, string? FulfillmentStoreName);
+
+/// <summary>Opcje dostawy witryny dla kodu pocztowego — bez nazwy, adresu i id lokalizacji.</summary>
+public sealed record DeliveryOptionsDto(bool Served, string? Reason, IReadOnlyList<DeliveryOptionZoneDto> Zones,
+    IReadOnlyList<DeliveryOptionSlotDto> Slots, RoundPreviewDto? Round);
+
+/// <summary>Termin w opcjach dostawy — bez StoreId (nie ujawnia lokalizacji).</summary>
+public sealed record DeliveryOptionSlotDto(Guid Id, Guid DeliveryZoneId, DateOnly Date, TimeOnly StartTime, TimeOnly EndTime,
+    int MaxOrders, int ReservedCount, int RemainingCapacity);
+
+public sealed record DeliveryOptionZoneDto(Guid Id, string Name, decimal DeliveryFee);
+
 public sealed record OrderDto(
     Guid Id, Guid StoreId, Guid CustomerId, string Status,
     decimal Subtotal, decimal CommissionAmount, decimal DeliveryFee, decimal Total, string Currency,

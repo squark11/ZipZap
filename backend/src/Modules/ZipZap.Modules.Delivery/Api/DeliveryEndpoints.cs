@@ -60,12 +60,12 @@ public static class DeliveryEndpoints
             .RequireAuthorization("Admin")
             .WithSummary("Awaryjne potwierdzenie odbioru/dostarczenia przez administratora — wymagany powód, audyt.");
 
-        group.MapGet("/orders/{orderId:guid}", async (Guid orderId, DeliveryDbContext db, ICurrentUser user, CancellationToken ct) =>
+        group.MapGet("/orders/{orderId:guid}", async (Guid orderId, DeliveryDbContext db, ICurrentUser user, IStoreHierarchy hierarchy, CancellationToken ct) =>
         {
             var d = await db.Deliveries.AsNoTracking().FirstOrDefaultAsync(x => x.OrderId == orderId, ct);
             if (d is null) return Results.NotFound();
             // Izolacja: dostawę widzi obsługa sklepu (dowolna z lokalizacji), przypisany kierowca lub admin. Bez danych klienta.
-            var allowed = user.ManagesStore(d.StoreId) || (d.DriverId is Guid drv && user.UserId == drv);
+            var allowed = await user.ManagesStoreOrChainAsync(hierarchy, d.StoreId, ct) || (d.DriverId is Guid drv && user.UserId == drv);
             return allowed ? Results.Ok(DeliveryDto.From(d)) : Results.Forbid();
         }).RequireAuthorization();
 

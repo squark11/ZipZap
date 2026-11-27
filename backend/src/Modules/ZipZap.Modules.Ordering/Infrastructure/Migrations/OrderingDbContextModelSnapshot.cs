@@ -261,7 +261,14 @@ namespace ZipZap.Modules.Ordering.Infrastructure.Migrations
                     b.Property<decimal>("DeliveryFee")
                         .HasColumnType("numeric(12,2)");
 
+                    b.Property<string>("DeliveryPostalCode")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
+
                     b.Property<Guid>("DeliveryZoneId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FulfillmentStoreId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("IdempotencyKey")
@@ -307,6 +314,8 @@ namespace ZipZap.Modules.Ordering.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
+
+                    b.HasIndex("FulfillmentStoreId");
 
                     b.HasIndex("PurchasingRoundId");
 
@@ -651,8 +660,17 @@ namespace ZipZap.Modules.Ordering.Infrastructure.Migrations
                     b.Property<decimal>("CommissionRate")
                         .HasColumnType("numeric(5,4)");
 
+                    b.Property<int>("FulfillmentPriority")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("double precision");
 
                     b.Property<decimal>("MinimumOrderValue")
                         .HasColumnType("numeric(12,2)");
@@ -661,6 +679,9 @@ namespace ZipZap.Modules.Ordering.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("ParentStoreId")
+                        .HasColumnType("uuid");
 
                     b.Property<int>("SourceVersion")
                         .IsConcurrencyToken()

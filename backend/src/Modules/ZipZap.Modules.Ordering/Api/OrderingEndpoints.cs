@@ -32,11 +32,19 @@ public static class OrderingEndpoints
 
         // ---------- Strefy dostaw i sloty ----------
 
+        // Lokalizacja sieci: anonim i obcy → 404 (klient korzysta z delivery-options witryny); pracownik z zakresem → dane.
         group.MapGet("/stores/{storeId:guid}/zones", async (Guid storeId, OrderingService svc, CancellationToken ct) =>
-            Results.Ok(await svc.ListZonesAsync(storeId, ct)));
+            await svc.CanReadStoreDeliveryDataAsync(storeId, ct)
+                ? Results.Ok(await svc.ListZonesAsync(storeId, ct)) : NotFoundStore());
 
         group.MapGet("/stores/{storeId:guid}/slots", async (Guid storeId, Guid? zoneId, DateOnly? date, OrderingService svc, CancellationToken ct) =>
-            Results.Ok(await svc.ListAvailableSlotsAsync(storeId, zoneId, date, ct)));
+            await svc.CanReadStoreDeliveryDataAsync(storeId, ct)
+                ? Results.Ok(await svc.ListAvailableSlotsAsync(storeId, zoneId, date, ct)) : NotFoundStore());
+
+        // Sieć sklepów: opcje dostawy witryny dla kodu pocztowego (lokalizację wybiera serwer; bez jej danych).
+        group.MapGet("/storefronts/{storefrontId:guid}/delivery-options",
+            async (Guid storefrontId, string? postalCode, double? lat, double? lng, OrderingService svc, CancellationToken ct) =>
+            Respond(await svc.GetDeliveryOptionsAsync(storefrontId, postalCode, lat, lng, ct)));
 
         group.MapPost("/stores/{storeId:guid}/zones", async (Guid storeId, CreateZoneRequest req, OrderingService svc, CancellationToken ct) =>
             Respond(await svc.CreateZoneAsync(storeId, req.Name, req.DeliveryFee, req.PostalCodes, ct)))
@@ -49,8 +57,8 @@ public static class OrderingEndpoints
         // ---------- Rundy zakupowe (osobne od terminów dostaw) ----------
 
         // Publiczne (bez logowania): najbliższa runda + termin graniczny + najwcześniejsza dostawa — PRZED zamówieniem.
-        group.MapGet("/stores/{storeId:guid}/purchasing-round", async (Guid storeId, PurchasingRoundService rounds, CancellationToken ct) =>
-            Respond(await rounds.PreviewAsync(storeId, ct)))
+        group.MapGet("/stores/{storeId:guid}/purchasing-round", async (Guid storeId, PurchasingRoundService rounds, OrderingService svc, CancellationToken ct) =>
+            await svc.CanReadStoreDeliveryDataAsync(storeId, ct) ? Respond(await rounds.PreviewAsync(storeId, ct)) : NotFoundStore())
             .WithSummary("Najbliższa runda zakupowa sklepu (czas lokalny + UTC) i najwcześniejszy początek dostawy.");
 
         group.MapGet("/admin/purchasing-schedule", async (PurchasingRoundService rounds, CancellationToken ct) =>
@@ -110,7 +118,7 @@ public static class OrderingEndpoints
             var idempotencyKey = http.Request.Headers.TryGetValue("Idempotency-Key", out var k) ? k.ToString() : null;
             var result = await svc.PlaceOrderAsync(cartId, req.Token, req.DeliveryZoneId, req.TimeSlotId,
                 req.DeliveryAddress, req.ContactPhone, req.ConsentAccepted, idempotencyKey, ct,
-                req.ExpectedRoundStartsAtUtc);
+                req.ExpectedRoundStartsAtUtc, req.PostalCode, req.Latitude, req.Longitude);
 
             // Trwały dowód zgody: gdy sklep wymagał akceptacji, zapisz przyjęte dokumenty (URL + czas) w audycie.
             if (result.IsSuccess && req.ConsentAccepted)
@@ -192,6 +200,9 @@ public static class OrderingEndpoints
                 Respond(await svc.ChangeStatusAsync(orderId, action, ct)))
             .RequireAuthorization();
     }
+
+    private static IResult NotFoundStore()
+        => Results.Problem(detail: "Sklep nie istnieje.", statusCode: 404, title: "not_found");
 
     private static IResult Respond<T>(Result<T> result)
         => result.IsSuccess

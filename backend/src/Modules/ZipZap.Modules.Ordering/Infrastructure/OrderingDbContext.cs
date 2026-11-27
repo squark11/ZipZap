@@ -146,6 +146,8 @@ public sealed class OrderingDbContext : DbContext, IOutboxDbContext
         // ---- Zamówienie ----
         b.Entity<Order>(e =>
         {
+            e.Property(o => o.DeliveryPostalCode).HasMaxLength(6);
+            e.HasIndex(o => o.FulfillmentStoreId);
             e.ToTable("orders");
             e.HasKey(o => o.Id);
             e.Property(o => o.Status).HasConversion<string>().HasMaxLength(20);

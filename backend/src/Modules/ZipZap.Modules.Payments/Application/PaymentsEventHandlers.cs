@@ -67,7 +67,8 @@ public sealed class PaymentsEventHandlers :
         if (payment.Status != PaymentStatus.Authorized) return;
         if (await _db.CommissionLedger.AnyAsync(l => l.OrderId == e.OrderId, ct)) return; // idempotencja
 
-        _db.CommissionLedger.Add(new CommissionLedgerEntry(e.StoreId, e.OrderId, payment.CommissionAmount));
+        // Sieć sklepów: księga witryny = sklep płatności (zdarzenie dostawy niesie lokalizację).
+        _db.CommissionLedger.Add(new CommissionLedgerEntry(payment.StoreId, e.OrderId, payment.CommissionAmount));
         payment.Settle();
         await _db.SaveChangesAsync(ct);
     }

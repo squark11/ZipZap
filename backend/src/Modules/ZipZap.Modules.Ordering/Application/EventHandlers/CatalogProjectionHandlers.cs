@@ -33,6 +33,10 @@ public sealed class CatalogStoreProjectionHandler :
                 IsActive = e.IsActive,
                 Status = e.Status,
                 SourceVersion = e.AggregateVersion,
+                ParentStoreId = e.ParentStoreId,
+                Latitude = e.Latitude,
+                Longitude = e.Longitude,
+                FulfillmentPriority = e.FulfillmentPriority,
             });
         }
         else
@@ -47,8 +51,12 @@ public sealed class CatalogStoreProjectionHandler :
                 view.IsActive = e.IsActive;
                 view.Status = e.Status;
                 view.SourceVersion = e.AggregateVersion;
+                view.Latitude = e.Latitude;
+                view.Longitude = e.Longitude;
+                view.FulfillmentPriority = e.FulfillmentPriority;
             }
         }
+        if (view is not null && view.ParentStoreId is null && e.ParentStoreId is not null) view.ParentStoreId = e.ParentStoreId;
         await _db.SaveChangesAsync(ct);
     }
 
@@ -67,12 +75,19 @@ public sealed class CatalogStoreProjectionHandler :
                 IsActive = e.IsActive,
                 Status = e.Status,
                 SourceVersion = e.AggregateVersion,
+                ParentStoreId = e.ParentStoreId,
+                Latitude = e.Latitude,
+                Longitude = e.Longitude,
+                FulfillmentPriority = e.FulfillmentPriority,
             });
         }
         else if (ProjectionVersion.IsNewer(e.AggregateVersion, view.SourceVersion))
         {
             view.CommissionRate = e.CommissionRate;
             view.MinimumOrderValue = e.MinimumOrderValue;
+            view.Latitude = e.Latitude;
+            view.Longitude = e.Longitude;
+            view.FulfillmentPriority = e.FulfillmentPriority;
             view.IsActive = e.IsActive;
             view.Status = e.Status;
             view.SourceVersion = e.AggregateVersion;

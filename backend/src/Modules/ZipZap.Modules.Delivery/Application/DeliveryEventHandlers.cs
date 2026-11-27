@@ -20,7 +20,8 @@ public sealed class DeliveryEventHandlers : IIntegrationEventHandler<OrderReadyF
     {
         if (await _db.Deliveries.AnyAsync(d => d.OrderId == e.OrderId, ct)) return; // idempotencja
         // Okno dostawy wybrane przez klienta — migawka do planowania (nie zmieniamy jej tutaj).
-        _db.Deliveries.Add(new Domain.Delivery(e.OrderId, e.StoreId, e.DeliveryDate, e.WindowStart, e.WindowEnd));
+        // Sieć sklepów: dostawa należy do lokalizacji realizującej (stare zdarzenia bez pola → StoreId).
+        _db.Deliveries.Add(new Domain.Delivery(e.OrderId, e.FulfillmentStoreId ?? e.StoreId, e.DeliveryDate, e.WindowStart, e.WindowEnd));
         await _db.SaveChangesAsync(ct);
     }
 }

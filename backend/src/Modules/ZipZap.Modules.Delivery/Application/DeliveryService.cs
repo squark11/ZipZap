@@ -68,10 +68,12 @@ public sealed class DeliveryService
     private readonly IIntegrationEventTypeRegistry _events;
     private readonly IDriverDirectory _drivers;
     private readonly IOrderContactProvider _contacts;
+    private readonly IStoreHierarchy _hierarchy;
 
     public DeliveryService(DeliveryDbContext db, ICurrentUser user, IIntegrationEventTypeRegistry events,
-        IDriverDirectory drivers, IOrderContactProvider contacts)
+        IDriverDirectory drivers, IOrderContactProvider contacts, IStoreHierarchy hierarchy)
     {
+        _hierarchy = hierarchy;
         _db = db;
         _user = user;
         _events = events;
@@ -233,7 +235,7 @@ public sealed class DeliveryService
     /// <summary>Wszystkie dostawy sklepu (bez danych klienta) — zgodność wsteczna.</summary>
     public async Task<Result<IReadOnlyList<DeliveryDto>>> ListForStoreAsync(Guid storeId, CancellationToken ct)
     {
-        if (!_user.ManagesStore(storeId))
+        if (!await _user.ManagesStoreOrChainAsync(_hierarchy, storeId, ct))
             return Result.Failure<IReadOnlyList<DeliveryDto>>(Error.Forbidden("Brak dostępu do dostaw tego sklepu."));
 
         var items = await _db.Deliveries.AsNoTracking()
@@ -247,7 +249,7 @@ public sealed class DeliveryService
     /// <summary>Tablica dostaw sklepu: filtr dnia (okna dostawy) i statusu + aktywni kierowcy sklepu.</summary>
     public async Task<Result<DeliveryBoardDto>> GetBoardAsync(Guid storeId, DateOnly? date, string? status, CancellationToken ct)
     {
-        if (!_user.ManagesStore(storeId))
+        if (!await _user.ManagesStoreOrChainAsync(_hierarchy, storeId, ct))
             return Result.Failure<DeliveryBoardDto>(Error.Forbidden("Brak dostępu do dostaw tego sklepu."));
 
         var query = _db.Deliveries.AsNoTracking().Where(d => d.StoreId == storeId);
@@ -282,7 +284,7 @@ public sealed class DeliveryService
     /// <summary>Operator przypisuje (lub przepina) dostawę aktywnemu kierowcy SWOJEGO sklepu — na koniec trasy.</summary>
     public async Task<Result<DeliveryDto>> AssignAsync(Guid storeId, Guid deliveryId, AssignDriverInput input, CancellationToken ct)
     {
-        if (!_user.ManagesStore(storeId)) return Result.Failure<DeliveryDto>(Error.Forbidden("Brak dostępu do dostaw tego sklepu."));
+        if (!await _user.ManagesStoreOrChainAsync(_hierarchy, storeId, ct)) return Result.Failure<DeliveryDto>(Error.Forbidden("Brak dostępu do dostaw tego sklepu."));
         if (_user.UserId is not Guid by) return Result.Failure<DeliveryDto>(Error.Unauthorized("Wymagane logowanie."));
 
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
@@ -309,7 +311,7 @@ public sealed class DeliveryService
 
     public async Task<Result<DeliveryDto>> UnassignAsync(Guid storeId, Guid deliveryId, UnassignDriverInput input, CancellationToken ct)
     {
-        if (!_user.ManagesStore(storeId)) return Result.Failure<DeliveryDto>(Error.Forbidden("Brak dostępu do dostaw tego sklepu."));
+        if (!await _user.ManagesStoreOrChainAsync(_hierarchy, storeId, ct)) return Result.Failure<DeliveryDto>(Error.Forbidden("Brak dostępu do dostaw tego sklepu."));
         if (_user.UserId is not Guid by) return Result.Failure<DeliveryDto>(Error.Unauthorized("Wymagane logowanie."));
 
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
@@ -331,7 +333,7 @@ public sealed class DeliveryService
     /// </summary>
     public async Task<Result<IReadOnlyList<DeliveryDto>>> ReorderRouteAsync(Guid storeId, RouteOrderInput input, CancellationToken ct)
     {
-        if (!_user.ManagesStore(storeId))
+        if (!await _user.ManagesStoreOrChainAsync(_hierarchy, storeId, ct))
             return Result.Failure<IReadOnlyList<DeliveryDto>>(Error.Forbidden("Brak dostępu do dostaw tego sklepu."));
         if (_user.UserId is not Guid by) return Result.Failure<IReadOnlyList<DeliveryDto>>(Error.Unauthorized("Wymagane logowanie."));
         if (input.Stops is null || input.Stops.Count == 0)
@@ -364,7 +366,7 @@ public sealed class DeliveryService
     /// <summary>Historia dostawy (kto, kiedy: przypisanie, kolejność, odbiór, dostarczenie) — bez danych klienta.</summary>
     public async Task<Result<IReadOnlyList<DeliveryChangeDto>>> HistoryAsync(Guid storeId, Guid deliveryId, CancellationToken ct)
     {
-        if (!_user.ManagesStore(storeId))
+        if (!await _user.ManagesStoreOrChainAsync(_hierarchy, storeId, ct))
             return Result.Failure<IReadOnlyList<DeliveryChangeDto>>(Error.Forbidden("Brak dostępu do dostaw tego sklepu."));
         if (!await _db.Deliveries.AnyAsync(d => d.Id == deliveryId && d.StoreId == storeId, ct))
             return Result.Failure<IReadOnlyList<DeliveryChangeDto>>(Error.NotFound("Dostawa nie istnieje w tym sklepie."));

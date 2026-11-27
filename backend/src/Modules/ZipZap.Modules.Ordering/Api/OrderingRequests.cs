@@ -15,4 +15,6 @@ public sealed record PlaceOrderRequest(
     string Token, Guid DeliveryZoneId, Guid TimeSlotId, string DeliveryAddress, string ContactPhone,
     bool ConsentAccepted = false,
     // Runda widziana przez klienta w podglądzie; gdy termin graniczny minął w międzyczasie → 409 zamiast cichej zmiany.
-    DateTime? ExpectedRoundStartsAtUtc = null);
+    DateTime? ExpectedRoundStartsAtUtc = null,
+    // Sieć sklepów: kod pocztowy dostawy (00-000) i opcjonalnie położenie klienta — podstawa przydziału lokalizacji.
+    string? PostalCode = null, double? Latitude = null, double? Longitude = null);

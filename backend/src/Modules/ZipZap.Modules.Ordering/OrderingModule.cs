@@ -34,6 +34,7 @@ public static class OrderingModule
         services.AddScoped<RoundPickingService>();
         services.AddScoped<OrderDeliveryInfoQuery>(); // tylko dla adaptera portu modułu dostaw (host)
         services.AddScoped<OrderingService>();
+        services.AddScoped<FulfillmentRouter>();
 
         // Domyślnie brak polityki prawnej sklepu; host nadpisuje adapterem nad magazynem dokumentów.
         services.AddSingleton<IStoreLegalPolicyProvider, NullStoreLegalPolicyProvider>();

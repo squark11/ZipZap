@@ -24,6 +24,12 @@ public sealed class Order : AggregateRoot
     private readonly List<OrderStatusChange> _history = new();
 
     public Guid StoreId { get; private set; }
+
+    /// <summary>Lokalizacja realizująca (sieć sklepów); dla sklepu pojedynczego = <see cref="StoreId"/>.</summary>
+    public Guid FulfillmentStoreId { get; private set; }
+
+    /// <summary>Kod pocztowy dostawy podany w checkoucie (sieć: podstawa przydziału lokalizacji).</summary>
+    public string? DeliveryPostalCode { get; private set; }
     public Guid CustomerId { get; private set; }
     public OrderStatus Status { get; private set; }
 
@@ -77,7 +83,9 @@ public sealed class Order : AggregateRoot
         string deliveryAddress,
         string contactPhone,
         string currency = "PLN",
-        string paymentMode = PaymentModes.Online)
+        string paymentMode = PaymentModes.Online,
+        Guid? fulfillmentStoreId = null,
+        string? deliveryPostalCode = null)
     {
         if (lines is null || lines.Count == 0)
             throw new OrderingDomainException("Nie można złożyć zamówienia z pustego koszyka.");
@@ -92,6 +100,8 @@ public sealed class Order : AggregateRoot
         {
             Id = Guid.NewGuid(),
             StoreId = storeId,
+            FulfillmentStoreId = fulfillmentStoreId ?? storeId,
+            DeliveryPostalCode = deliveryPostalCode,
             CustomerId = customerId,
             Status = OrderStatus.Placed,
             DeliveryFee = deliveryFee,

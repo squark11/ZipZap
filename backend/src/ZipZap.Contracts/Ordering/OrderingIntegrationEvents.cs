@@ -8,7 +8,10 @@ namespace ZipZap.Contracts.Ordering;
 public sealed record OrderPlaced(
     Guid OrderId, Guid StoreId, Guid CustomerId,
     decimal Subtotal, decimal CommissionAmount, decimal DeliveryFee, decimal Total,
-    Guid TimeSlotId, string PaymentMode = PaymentModes.Online) : IntegrationEvent;
+    Guid TimeSlotId, string PaymentMode = PaymentModes.Online,
+    // Sieć sklepów: StoreId = witryna (płatność, księga), FulfillmentStoreId = lokalizacja realizująca. Stare
+    // wiadomości bez pola → konsumenci przyjmują FulfillmentStoreId ?? StoreId.
+    Guid? FulfillmentStoreId = null) : IntegrationEvent;
 
 /// <summary>
 /// Zamówienie gotowe do wydania kierowcy. Okno dostawy wybrane przez klienta (data + godziny lokalne) idzie
@@ -17,7 +20,8 @@ public sealed record OrderPlaced(
 /// </summary>
 public sealed record OrderReadyForPickup(
     Guid OrderId, Guid StoreId,
-    DateOnly? DeliveryDate = null, TimeOnly? WindowStart = null, TimeOnly? WindowEnd = null) : IntegrationEvent;
+    DateOnly? DeliveryDate = null, TimeOnly? WindowStart = null, TimeOnly? WindowEnd = null,
+    Guid? FulfillmentStoreId = null) : IntegrationEvent;
 
 public sealed record OrderPickedUp(Guid OrderId, Guid StoreId) : IntegrationEvent;
 

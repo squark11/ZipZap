@@ -25,11 +25,15 @@ public sealed class OrderingService
     private readonly IStoreLegalPolicyProvider _legal;
     private readonly PilotOrderingOptions _pilot;
     private readonly PurchasingRoundService _rounds;
+    private readonly FulfillmentRouter _router;
+    private readonly IStoreHierarchy _hierarchy;
 
     public OrderingService(OrderingDbContext db, ICurrentUser user, IIntegrationEventTypeRegistry events,
         IStoreLegalPolicyProvider legal, Microsoft.Extensions.Options.IOptions<PilotOrderingOptions> pilot,
-        PurchasingRoundService rounds)
+        PurchasingRoundService rounds, FulfillmentRouter router, IStoreHierarchy hierarchy)
     {
+        _router = router;
+        _hierarchy = hierarchy;
         _db = db;
         _user = user;
         _events = events;
@@ -134,8 +138,12 @@ public sealed class OrderingService
 
     public async Task<Result<DeliveryZoneDto>> CreateZoneAsync(Guid storeId, string name, decimal fee, IEnumerable<string>? postalCodes, CancellationToken ct)
     {
-        var guard = EnsureCanManageStore(storeId);
+        var guard = await EnsureCanManageStoreAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
+
+        // Sieć sklepów: strefa lokalizacji bez kodów („wszędzie") łapałaby każdy kod przy przydziale.
+        if (await _router.IsLocationAsync(storeId, ct) && !(postalCodes ?? Array.Empty<string>()).Any(c => !string.IsNullOrWhiteSpace(c)))
+            return Error.Validation("Strefa lokalizacji sieci musi mieć kody pocztowe.");
 
         DeliveryZone zone;
         try { zone = new DeliveryZone(storeId, name, fee, postalCodes); }
@@ -154,7 +162,7 @@ public sealed class OrderingService
     public async Task<Result<TimeSlotDto>> CreateSlotAsync(Guid storeId, Guid zoneId, DateOnly date,
         TimeOnly start, TimeOnly end, int maxOrders, CancellationToken ct)
     {
-        var guard = EnsureCanManageStore(storeId);
+        var guard = await EnsureCanManageStoreAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
         if (!await _db.DeliveryZones.AnyAsync(z => z.Id == zoneId && z.StoreId == storeId, ct))
             return Error.NotFound("Strefa dostaw nie istnieje w tym sklepie.");
@@ -184,7 +192,8 @@ public sealed class OrderingService
 
     public async Task<Result<OrderDto>> PlaceOrderAsync(Guid cartId, string token, Guid deliveryZoneId,
         Guid timeSlotId, string deliveryAddress, string contactPhone, bool consentAccepted,
-        string? idempotencyKey, CancellationToken ct, DateTime? expectedRoundStartsAtUtc = null)
+        string? idempotencyKey, CancellationToken ct, DateTime? expectedRoundStartsAtUtc = null,
+        string? postalCode = null, double? latitude = null, double? longitude = null)
     {
         if (_user.UserId is not Guid customerId)
             return Error.Unauthorized("Złożenie zamówienia wymaga zalogowania.");
@@ -245,11 +254,30 @@ public sealed class OrderingService
         if (legal is { RequiresAcceptance: true } && !consentAccepted)
             return Error.Validation("Aby złożyć zamówienie, zaakceptuj regulamin i politykę prywatności sklepu.");
 
-        var zone = await _db.DeliveryZones.FirstOrDefaultAsync(z => z.Id == deliveryZoneId && z.StoreId == cart.StoreId, ct);
-        if (zone is null || !zone.IsActive) return Error.NotFound("Strefa dostaw nie istnieje.");
+        // Sieć sklepów: lokalizację realizującą wybiera serwer z kodu pocztowego (nie klient).
+        var normalizedPostal = FulfillmentRouter.NormalizePostal(postalCode);
+        if (postalCode is not null && normalizedPostal is null)
+            return Error.Validation("Kod pocztowy ma format 00-000.");
+        var fulfillmentStoreId = cart.StoreId;
+        if (await _router.IsChainAsync(cart.StoreId, ct))
+        {
+            if (normalizedPostal is null)
+                return new Error("validation.update_required", "Zaktualizuj aplikację, żeby zamówić w tym sklepie.");
+            if (await _router.ResolveAsync(cart.StoreId, normalizedPostal, latitude, longitude, ct) is not Guid location)
+                return Error.Validation("Ten sklep nie dowozi jeszcze pod podany kod pocztowy.");
+            fulfillmentStoreId = location;
+        }
+
+        var zone = await _db.DeliveryZones.FirstOrDefaultAsync(z => z.Id == deliveryZoneId && z.StoreId == fulfillmentStoreId, ct);
+        if (zone is null || !zone.IsActive)
+            return fulfillmentStoreId == cart.StoreId
+                ? Error.NotFound("Strefa dostaw nie istnieje.")
+                : Error.Conflict("Zmieniła się lokalizacja realizująca — wybierz termin ponownie.");
+        if (fulfillmentStoreId != cart.StoreId && !zone.Covers(normalizedPostal!))
+            return Error.Conflict("Zmieniła się lokalizacja realizująca — wybierz termin ponownie.");
 
         var slot = await _db.TimeSlots.FirstOrDefaultAsync(
-            s => s.Id == timeSlotId && s.StoreId == cart.StoreId && s.DeliveryZoneId == deliveryZoneId, ct);
+            s => s.Id == timeSlotId && s.StoreId == fulfillmentStoreId && s.DeliveryZoneId == deliveryZoneId, ct);
         if (slot is null) return Error.NotFound("Slot dostawy nie istnieje.");
 
         // Weryfikacja dostępności produktów (ceny bierzemy ze snapshotu koszyka).
@@ -281,7 +309,7 @@ public sealed class OrderingService
         }
 
         // Utrwalenie rundy PRZED zmianami koszyka/slotu (osobny zapis w tej samej transakcji).
-        var roundEntity = await _rounds.EnsureRoundAsync(cart.StoreId, round, ct);
+        var roundEntity = await _rounds.EnsureRoundAsync(fulfillmentStoreId, round, ct);
 
         // Atomowe przejęcie koszyka: równoległy checkout TEGO SAMEGO koszyka czeka na blokadę wiersza, a potem
         // widzi, że koszyk jest już złożony (0 wierszy) — jeden koszyk = jedno zamówienie.
@@ -304,7 +332,8 @@ public sealed class OrderingService
             .ToList();
 
         var order = Order.Place(cart.StoreId, customerId, lines, store.CommissionRate, zone.DeliveryFee,
-            deliveryZoneId, timeSlotId, deliveryAddress.Trim(), contactPhone.Trim(), paymentMode: paymentMode);
+            deliveryZoneId, timeSlotId, deliveryAddress.Trim(), contactPhone.Trim(), paymentMode: paymentMode,
+            fulfillmentStoreId: fulfillmentStoreId, deliveryPostalCode: normalizedPostal);
         order.AssignToRound(roundEntity.Id, roundEntity.StartsAtUtc, roundEntity.CutoffAtUtc);
         order.SetIdempotencyKey(string.IsNullOrWhiteSpace(idempotencyKey) ? null : idempotencyKey);
 
@@ -313,7 +342,8 @@ public sealed class OrderingService
 
         _db.Orders.Add(order);
         _db.AddOutboxMessage(new OrderPlaced(order.Id, order.StoreId, customerId,
-            order.Subtotal, order.CommissionAmount, order.DeliveryFee, order.Total, timeSlotId, paymentMode), _events);
+            order.Subtotal, order.CommissionAmount, order.DeliveryFee, order.Total, timeSlotId, paymentMode,
+            order.FulfillmentStoreId), _events);
 
         for (var attempt = 1; ; attempt++)
         {
@@ -383,8 +413,7 @@ public sealed class OrderingService
         // Izolacja PII (telefon/adres): dostęp ma właściciel zamówienia, admin lub obsługa TEGO sklepu.
         // Kierowca NIE ma dostępu do dowolnych zamówień — dostęp per-przypisanie dojdzie z realnym UI kierowcy.
         var isOwner = _user.UserId == order.CustomerId;
-        var isStaff = _user.Roles.Contains("Admin")
-                      || (_user.Roles.Contains("StoreEmployee") && _user.StoreIds.Contains(order.StoreId));
+        var isStaff = _user.Roles.Contains("Admin") || await IsOrderStaffAsync(order, ct);
         if (!isOwner && !isStaff) return Error.Forbidden("Brak dostępu do zamówienia.");
 
         // Dołącz okno dostawy (data + godziny slotu), by klient widział termin na śledzeniu.
@@ -485,19 +514,23 @@ public sealed class OrderingService
         return zones.Where(z => z.Covers(postalCode)).Select(z => z.StoreId).ToHashSet();
     }
 
-    public async Task<Result<IReadOnlyList<OrderDto>>> ListStoreOrdersAsync(Guid storeId, string? status, CancellationToken ct)
+    public async Task<Result<IReadOnlyList<StoreOrderDto>>> ListStoreOrdersAsync(Guid storeId, string? status, CancellationToken ct)
     {
         // Izolacja najemcy: tylko admin lub pracownik TEGO sklepu.
-        var guard = EnsureCanManageStore(storeId);
+        var guard = await EnsureCanManageStoreAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
 
+        // Witryna sieci: zamówienia wszystkich lokalizacji; lokalizacja: tylko realizowane przez nią.
         var query = _db.Orders.AsNoTracking().Include(o => o.Items).Include(o => o.History)
-            .Where(o => o.StoreId == storeId);
+            .Where(o => o.StoreId == storeId || o.FulfillmentStoreId == storeId);
         if (Enum.TryParse<OrderStatus>(status, ignoreCase: true, out var parsed))
             query = query.Where(o => o.Status == parsed);
 
         var orders = await query.OrderByDescending(o => o.PlacedAtUtc).ToListAsync(ct);
-        return Result.Success<IReadOnlyList<OrderDto>>(orders.Select(o => OrderDto.From(o)).ToList());
+        var names = await StoreNamesAsync(orders.Select(o => o.FulfillmentStoreId), ct);
+        return Result.Success<IReadOnlyList<StoreOrderDto>>(orders
+            .Select(o => new StoreOrderDto(OrderDto.From(o), o.FulfillmentStoreId, names.GetValueOrDefault(o.FulfillmentStoreId)))
+            .ToList());
     }
 
     /// <summary>
@@ -508,10 +541,10 @@ public sealed class OrderingService
     public async Task<Result<string>> ExportStoreOrdersAsync(
         Guid storeId, string? status, DateOnly? from, DateOnly? to, CancellationToken ct)
     {
-        var guard = EnsureCanManageStore(storeId);
+        var guard = await EnsureCanManageStoreAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
 
-        var query = _db.Orders.AsNoTracking().Where(o => o.StoreId == storeId);
+        var query = _db.Orders.AsNoTracking().Where(o => o.StoreId == storeId || o.FulfillmentStoreId == storeId);
         if (Enum.TryParse<OrderStatus>(status, ignoreCase: true, out var parsed))
             query = query.Where(o => o.Status == parsed);
         if (from is { } fd)
@@ -563,12 +596,12 @@ public sealed class OrderingService
         };
     }
 
-    public async Task<Result<OrderDto>> ChangeStatusAsync(Guid orderId, OrderAction action, CancellationToken ct)
+    public async Task<Result<StoreOrderDto>> ChangeStatusAsync(Guid orderId, OrderAction action, CancellationToken ct)
     {
         var order = await LoadOrderAsync(orderId, ct);
         if (order is null) return Error.NotFound("Zamówienie nie istnieje.");
 
-        var authorize = Authorize(action, order);
+        var authorize = await AuthorizeAsync(action, order, ct);
         if (authorize.IsFailure) return authorize.Error;
 
         var by = _user.UserId;
@@ -596,7 +629,41 @@ public sealed class OrderingService
             : null;
         PublishStatusEvent(order, action, slot);
         await _db.SaveChangesAsync(ct);
-        return OrderDto.From(order);
+        var names = await StoreNamesAsync(new[] { order.FulfillmentStoreId }, ct);
+        return new StoreOrderDto(OrderDto.From(order), order.FulfillmentStoreId, names.GetValueOrDefault(order.FulfillmentStoreId));
+    }
+
+    private async Task<Dictionary<Guid, string>> StoreNamesAsync(IEnumerable<Guid> ids, CancellationToken ct)
+    {
+        var list = ids.Distinct().ToList();
+        return await _db.CatalogStores.AsNoTracking().Where(s => list.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+    }
+
+    /// <summary>
+    /// Publiczne odczyty stref/slotów/rundy sklepu: lokalizacja sieci jest niewidoczna dla klienta — anonim i obcy
+    /// dostają 404; pracownik lokalizacji i właściciel sieci — dane (panel).
+    /// </summary>
+    public async Task<bool> CanReadStoreDeliveryDataAsync(Guid storeId, CancellationToken ct)
+        => !await _router.IsLocationAsync(storeId, ct) || await _user.ManagesStoreOrChainAsync(_hierarchy, storeId, ct);
+
+    /// <summary>Opcje dostawy witryny dla kodu: strefy, terminy i runda lokalizacji wybranej przez router — bez jej danych.</summary>
+    public async Task<Result<DeliveryOptionsDto>> GetDeliveryOptionsAsync(Guid storefrontId, string? postalCode, double? lat, double? lng,
+        CancellationToken ct)
+    {
+        if (await _router.IsLocationAsync(storefrontId, ct)) return Error.NotFound("Sklep nie istnieje.");
+        var postal = FulfillmentRouter.NormalizePostal(postalCode);
+        if (postal is null) return Error.Validation("Kod pocztowy ma format 00-000.");
+        if (await _router.ResolveAsync(storefrontId, postal, lat, lng, ct) is not Guid location)
+            return new DeliveryOptionsDto(false, "not_served", Array.Empty<DeliveryOptionZoneDto>(), Array.Empty<DeliveryOptionSlotDto>(), null);
+        var covering = await _db.DeliveryZones.AsNoTracking().Where(z => z.StoreId == location && z.IsActive).ToListAsync(ct);
+        var serving = covering.Where(z => z.Covers(postal)).OrderBy(z => z.Name).ToList();
+        var zoneIds = serving.Select(z => z.Id).ToHashSet();
+        var optionZones = serving.Select(z => new DeliveryOptionZoneDto(z.Id, "Dostawa", z.DeliveryFee)).ToList();
+        var slots = (await ListAvailableSlotsAsync(location, null, null, ct)).Where(t => zoneIds.Contains(t.DeliveryZoneId))
+            .Select(t => new DeliveryOptionSlotDto(t.Id, t.DeliveryZoneId, t.Date, t.StartTime, t.EndTime, t.MaxOrders, t.ReservedCount, t.RemainingCapacity))
+            .ToList();
+        var round = await _rounds.PreviewAsync(location, ct);
+        return new DeliveryOptionsDto(true, null, optionZones, slots, round.IsSuccess ? round.Value : null);
     }
 
     // ---------------- Pomocnicze ----------------
@@ -610,15 +677,20 @@ public sealed class OrderingService
     private bool OwnsCart(Cart cart, string token)
         => cart.CartToken == token || (_user.UserId is Guid uid && cart.CustomerId == uid);
 
-    private Result EnsureCanManageStore(Guid storeId)
-        => _user.ManagesStore(storeId)
+    private async Task<Result> EnsureCanManageStoreAsync(Guid storeId, CancellationToken ct)
+        => await _user.ManagesStoreOrChainAsync(_hierarchy, storeId, ct)
             ? Result.Success()
             : Result.Failure(Error.Forbidden("Brak uprawnień do zarządzania tym sklepem."));
 
-    private Result Authorize(OrderAction action, Order order)
+    /// <summary>Obsługa sklepu: witryna zamówienia (właściciel sieci) albo lokalizacja realizująca (i jej sieć).</summary>
+    private async Task<bool> IsOrderStaffAsync(Order order, CancellationToken ct)
+        => _user.Roles.Contains("StoreEmployee")
+           && (_user.ManagesStore(order.StoreId) || await _user.ManagesStoreOrChainAsync(_hierarchy, order.FulfillmentStoreId, ct));
+
+    private async Task<Result> AuthorizeAsync(OrderAction action, Order order, CancellationToken ct)
     {
         var isAdmin = _user.Roles.Contains("Admin");
-        var isStoreStaff = _user.Roles.Contains("StoreEmployee") && _user.StoreIds.Contains(order.StoreId);
+        var isStoreStaff = await IsOrderStaffAsync(order, ct);
 
         // Odbiór i dostarczenie prowadzi WYŁĄCZNIE moduł dostaw (przypisany kierowca → OrderPickedUp/OrderDelivered);
         // bezpośrednia zmiana tych statusów tutaj ominęłaby sprawdzenie przypisania dostawy.
@@ -635,7 +707,7 @@ public sealed class OrderingService
         {
             case OrderAction.Ready:
                 _db.AddOutboxMessage(new OrderReadyForPickup(order.Id, order.StoreId,
-                    slot?.Date, slot?.StartTime, slot?.EndTime), _events);
+                    slot?.Date, slot?.StartTime, slot?.EndTime, order.FulfillmentStoreId), _events);
                 break;
             case OrderAction.PickUp:
                 _db.AddOutboxMessage(new OrderPickedUp(order.Id, order.StoreId), _events);

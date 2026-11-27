@@ -18,16 +18,21 @@ public sealed class RoundPickingService
     private readonly ICurrentUser _user;
     private readonly PurchasingRoundService _rounds;
 
-    public RoundPickingService(OrderingDbContext db, ICurrentUser user, PurchasingRoundService rounds)
+    private readonly ZipZap.BuildingBlocks.MultiTenancy.IStoreHierarchy _hierarchy;
+
+    public RoundPickingService(OrderingDbContext db, ICurrentUser user, PurchasingRoundService rounds,
+        ZipZap.BuildingBlocks.MultiTenancy.IStoreHierarchy hierarchy)
     {
+        _hierarchy = hierarchy;
         _db = db;
         _user = user;
         _rounds = rounds;
     }
 
-    private Result Guard(Guid storeId) => _user.ManagesStore(storeId)
-        ? Result.Success()
-        : Result.Failure(Error.Forbidden("Brak uprawnień do rund zakupowych tego sklepu."));
+    private async Task<Result> GuardAsync(Guid storeId, CancellationToken ct)
+        => await ZipZap.BuildingBlocks.MultiTenancy.StoreScopeExtensions.ManagesStoreOrChainAsync(_user, _hierarchy, storeId, ct)
+            ? Result.Success()
+            : Result.Failure(Error.Forbidden("Brak uprawnień do rund zakupowych tego sklepu."));
 
     /// <summary>
     /// Zamówienia liczone do zakupów: testowe (W1) od złożenia, płatne dopiero po potwierdzeniu płatności.
@@ -57,7 +62,7 @@ public sealed class RoundPickingService
 
     public async Task<Result<IReadOnlyList<RoundSummaryDto>>> ListRoundsAsync(Guid storeId, int pastDays, CancellationToken ct)
     {
-        var guard = Guard(storeId);
+        var guard = await GuardAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
 
         var now = _rounds.UtcNow;
@@ -68,7 +73,7 @@ public sealed class RoundPickingService
 
         var roundIds = rounds.Select(r => r.Id).ToList();
         var orders = await _db.Orders.AsNoTracking().Include(o => o.Items)
-            .Where(o => o.StoreId == storeId && o.PurchasingRoundId != null && roundIds.Contains(o.PurchasingRoundId.Value))
+            .Where(o => o.FulfillmentStoreId == storeId && o.PurchasingRoundId != null && roundIds.Contains(o.PurchasingRoundId.Value))
             .ToListAsync(ct);
         var picks = await PicksAsync(roundIds, ct);
 
@@ -94,7 +99,7 @@ public sealed class RoundPickingService
 
     public async Task<Result<RoundDetailDto>> GetRoundAsync(Guid storeId, Guid roundId, CancellationToken ct)
     {
-        var guard = Guard(storeId);
+        var guard = await GuardAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
 
         var round = await _db.PurchasingRounds.AsNoTracking()
@@ -102,7 +107,7 @@ public sealed class RoundPickingService
         if (round is null) return Error.NotFound("Runda nie istnieje w tym sklepie.");
 
         var orders = await _db.Orders.AsNoTracking().Include(o => o.Items)
-            .Where(o => o.StoreId == storeId && o.PurchasingRoundId == roundId)
+            .Where(o => o.FulfillmentStoreId == storeId && o.PurchasingRoundId == roundId)
             .OrderBy(o => o.PlacedAtUtc).ToListAsync(ct);
         var picks = await PicksAsync(new List<Guid> { roundId }, ct);
         var slotIds = orders.Select(o => o.TimeSlotId).Distinct().ToList();
@@ -127,7 +132,7 @@ public sealed class RoundPickingService
     public async Task<Result<PickDto>> UpdatePickAsync(Guid storeId, Guid roundId, Guid orderItemId,
         PickUpdateInput input, CancellationToken ct)
     {
-        var guard = Guard(storeId);
+        var guard = await GuardAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
         if (_user.UserId is not Guid by) return Error.Unauthorized("Wymagane logowanie.");
         if (!Enum.TryParse<PickStatus>(input.Status, ignoreCase: true, out var status) || !Enum.IsDefined(status)
@@ -145,7 +150,7 @@ public sealed class RoundPickingService
         if (status == PickStatus.Substituted && input.SubstituteProductId is Guid subId)
         {
             var product = await _db.CatalogProducts.AsNoTracking()
-                .FirstOrDefaultAsync(p => p.Id == subId && p.StoreId == storeId, ct);
+                .FirstOrDefaultAsync(p => p.Id == subId && p.StoreId == order.StoreId, ct); // katalog witryny (sieć)
             if (product is null) return Error.Validation("Produkt zastępczy nie należy do katalogu tego sklepu.");
             subName = product.Name;
             subUnit = product.Unit;
@@ -190,7 +195,7 @@ public sealed class RoundPickingService
     public async Task<Result<IReadOnlyList<PickChangeDto>>> GetPickHistoryAsync(Guid storeId, Guid roundId,
         Guid orderItemId, CancellationToken ct)
     {
-        var guard = Guard(storeId);
+        var guard = await GuardAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
         if (await FindOrderOfItemAsync(storeId, roundId, orderItemId, ct) is null)
             return Error.NotFound("Pozycja nie należy do tej rundy.");
@@ -209,7 +214,7 @@ public sealed class RoundPickingService
 
     private Task<Order?> FindOrderOfItemAsync(Guid storeId, Guid roundId, Guid orderItemId, CancellationToken ct)
         => _db.Orders.AsNoTracking().Include(o => o.Items)
-            .FirstOrDefaultAsync(o => o.StoreId == storeId && o.PurchasingRoundId == roundId
+            .FirstOrDefaultAsync(o => o.FulfillmentStoreId == storeId && o.PurchasingRoundId == roundId
                 && o.Items.Any(i => i.Id == orderItemId), ct);
 
     private async Task<Dictionary<Guid, OrderItemPick>> PicksAsync(List<Guid> roundIds, CancellationToken ct)

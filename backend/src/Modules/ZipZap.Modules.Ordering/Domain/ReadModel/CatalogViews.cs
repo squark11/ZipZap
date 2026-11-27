@@ -13,6 +13,12 @@ public sealed class CatalogStoreView
     public bool IsActive { get; set; }
     public string Status { get; set; } = "Open";
 
+    /// <summary>Sieć sklepów: witryna tej lokalizacji (null = witryna / sklep pojedynczy). Niezmienne w Catalog.</summary>
+    public Guid? ParentStoreId { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public int FulfillmentPriority { get; set; }
+
     /// <summary>Wersja sklepu z ostatnio zastosowanego zdarzenia (<see cref="ProjectionVersion"/>).</summary>
     public int SourceVersion { get; set; }
 
