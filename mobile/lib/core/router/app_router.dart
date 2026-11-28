@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -22,6 +24,8 @@ import '../../features/orders/my_orders_screen.dart';
 import '../../features/orders/order_track_screen.dart';
 import '../../features/payment/payment_screen.dart';
 import '../../features/splash/splash_screen.dart';
+import '../../features/onboarding/onboarding_screen.dart';
+import '../../features/onboarding/onboarding_state.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/search/search_screen.dart';
 import '../../features/dev/ui_gallery_screen.dart';
@@ -46,6 +50,10 @@ String? _storeRefOf(String path) {
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
   ref.listen(authControllerProvider, (_, _) => refresh.value++);
+  // Plansze powitalne: przeliczenie tras tylko po odczycie z magazynu (nieznane → znane), nie po oznaczeniu.
+  ref.listen(onboardingProvider, (prev, next) {
+    if (prev == null && next != null) refresh.value++;
+  });
   ref.onDispose(refresh.dispose);
   // Wczytaj zapamiętany sklep już przy starcie (z magazynu), żeby był gotowy, zanim klient się zaloguje.
   ref.read(lastStoreProvider);
@@ -55,26 +63,38 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: refresh,
     redirect: (context, gstate) {
       final auth = ref.read(authControllerProvider);
+      final onboardingSeen = ref.read(onboardingProvider);
       final loc = gstate.matchedLocation;
       final uri = gstate.uri;
 
-      // Podczas bootstrapu pokazujemy splash, ale zapamiętujemy dokąd
+      // Podczas bootstrapu (sesja i stan plansz powitalnych) pokazujemy splash, ale zapamiętujemy dokąd
       // użytkownik zmierzał (deep‑link do sklepu / z powiadomienia / z kodu QR).
-      if (auth.status == AuthStatus.unknown) {
+      if (auth.status == AuthStatus.unknown || onboardingSeen == null) {
         if (loc == '/splash') return null;
         return '/splash?from=${Uri.encodeComponent(uri.toString())}';
       }
       // Po bootstrapie wracamy na zapamiętaną trasę (lub domyślnie /stores).
       if (loc == '/splash') {
+        String? target;
         final from = uri.queryParameters['from'];
         if (from != null && from.isNotEmpty) {
           final decoded = Uri.decodeComponent(from);
           if (decoded.startsWith('/') && !decoded.startsWith('//') && !decoded.startsWith('/splash')) {
-            return decoded;
+            target = decoded;
           }
         }
-        return '/stores';
+        // Plansze powitalne (E3-8) tylko przy pierwszym zwykłym uruchomieniu (adres „/", ikona aplikacji).
+        // Wejście z linku/kodu QR/powiadomienia albo zalogowany klient: od razu do celu, plansze już się nie pokażą.
+        final plainStart = target == null || target == '/';
+        if (!onboardingSeen) {
+          if (plainStart && !auth.isAuthenticated) return '/onboarding';
+          // Po zakończeniu przekierowania — nie zmieniamy stanu dostawcy w trakcie budowania drzewa.
+          scheduleMicrotask(() => ref.read(onboardingProvider.notifier).markSeen());
+        }
+        return target ?? '/stores';
       }
+      // Po obejrzeniu plansz („Wstecz" w przeglądarce, stary link) — strona główna.
+      if (loc == '/onboarding' && onboardingSeen) return '/stores';
 
       // Wejście z kodu QR/kampanii: zliczamy źródło (raz na sesję) i czyścimy adres — odświeżenie strony, zakładka
       // czy udostępniony dalej link nie liczą się ponownie jako skan. Źródło niczego nie odblokowuje.
@@ -98,6 +118,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: '/', redirect: (_, _) => '/stores'),
       GoRoute(path: '/splash', builder: (_, _) => const SplashScreen()),
+      GoRoute(path: '/onboarding', builder: (_, _) => const OnboardingScreen()),
 
       // Główne zakładki z dolną nawigacją.
       ShellRoute(

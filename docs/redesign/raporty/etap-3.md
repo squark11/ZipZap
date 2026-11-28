@@ -1,7 +1,7 @@
 # Raport Etapu 3 — Redesign ekranów (Claude Code → ChatGPT Codex)
 
 Etap rozpoczęty 2026-11-24 po PASS Etapu 2 (Codex, `6ef4b1e`) i akceptacji właściciela. Raport rośnie z każdym
-zadaniem. Status wg Claude Code: **E3-1a, E3-2 i E3-3 gotowe do weryfikacji; E3-1b przywrócone na `main` 2026-11-27 po kopii bazy (patrz rozdział E3-1b); E3-4, E3-5, E3-6 i E3-7 zrobione lokalnie na gałęzi `siec-sklepow` (czekają na przegląd Codexa)** — nie uznaję zadania ani etapu za zaliczone.
+zadaniem. Status wg Claude Code: **E3-1a, E3-2 i E3-3 gotowe do weryfikacji; E3-1b przywrócone na `main` 2026-11-27 po kopii bazy (patrz rozdział E3-1b); E3-4, E3-5, E3-6, E3-7 i E3-8 zrobione lokalnie na gałęzi `siec-sklepow` (czekają na przegląd Codexa)** — nie uznaję zadania ani etapu za zaliczone.
 Nowej wersji aplikacji **nie wdrożono** (app.dowózka.pl to nadal stara wersja).
 
 ## E3-1a — Start (część aplikacji, bez zmian serwera)
@@ -553,4 +553,40 @@ przycisków (kryterium E2-3 „po Etapie 3").
 
 ### Otwarte
 
+- Przegląd Codexa — razem z E3-4…E3-7 i siecią sklepów, po 2026-12-14.
+
+## E3-8 — Start aplikacji i plansze powitalne — LOKALNIE
+
+Baza: `2397d11` (E3-7). Ryzyko wg planu: średnie (zmiana przekierowań przy starcie). Kryterium: wejście z kodu QR
+pomija plansze. Bez zmian serwera i bez nowych bibliotek (F-4).
+
+### Co zmieniono
+
+| Element | Przed | Po |
+|---|---|---|
+| Ekran startowy (`features/splash`) | logo + kółko ładowania | maskotka wjeżdża z lewej, potem pojawia się logo (900 ms, limit spec. 1 200 ms); **animacja niczego nie opóźnia** — splash jest widoczny tylko na czas przywracania sesji; kółko pojawia się dopiero po 0,9 s (szybki start bez migania), po 6 s dopisek „Łączymy się z serwerem — to może chwilę potrwać." (`liveRegion`; uśpiony serwer Render); „ogranicz ruch" → od razu stan końcowy |
+| Plansze powitalne (nowe `features/onboarding`) | brak | 3 plansze z ilustracjami E1-4 (sklepy, stałe godziny zakupów, dostawa), „Pomiń" na planszach 1–2, „Dalej" / „Zaczynamy", kropki postępu („Plansza N z 3" dla czytnika), przesuwanie palcem i myszą; kolumna do 520 px; „ogranicz ruch" → zmiana planszy bez animacji; mieści się w 360 × 600 także przy tekście 130 % (przy skrajnie niskim ekranie ilustracja znika, tekst może się przewinąć — nic nie jest ucinane) |
+| Kiedy plansze (`app_router.dart`, `onboarding_state.dart`) | — | tylko przy **pierwszym zwykłym uruchomieniu** (adres `/` — ikona aplikacji / start PWA), dla niezalogowanego. **Wejście z linku (kod QR `/s/{slug}`, powiadomienie, `/search` itd.) albo zapamiętana sesja → od razu do celu i plansze już się nie pokażą.** Stan w magazynie aplikacji (`zz_onboarding_seen`); do czasu odczytu aplikacja zostaje na splashu (bez mignięcia). Po obejrzeniu adres `/onboarding` („Wstecz") prowadzi na stronę główną |
+
+Teksty plansz bez obietnic, których sklep nie składa (bez godzin, cen i czasów dostawy).
+
+### Wyniki
+
+- `flutter analyze` — 0 uwag; `flutter test` — **239/239** (nowy `onboarding_test.dart`: 15 testów — trzy plansze i
+  „Zaczynamy" zapisuje stan, „Pomiń" + kolejne uruchomienie bez plansz, **wejście z QR omija plansze teraz i przy
+  następnym uruchomieniu**, wejście z `/search`, zalogowany klient, `/onboarding` po obejrzeniu, przesunięcie palcem
+  i myszą, „ogranicz ruch", 360 × 600 przy 100 % i 130 % (ilustracja, opis nad przyciskiem, przycisk ≥ 48 px),
+  1280 px, splash: kolejność maskotka → logo i limit 1 200 ms, „ogranicz ruch", wskaźnik i dopisek). `qr_entry_flow_test`
+  i testy układu całej aplikacji bez zmian — przechodzą.
+- **Zrzuty** (`zrzuty-etap-3/e38/`, prawdziwa przeglądarka Edge, wersja release, świeży profil przy każdym przebiegu,
+  0 px przewijania w bok): plansze 375×812, 360×600, ciemne 375×812, 1280×800; `e3-8-qr-bez-plansz-*` (adres po
+  wejściu `/s/rapacz-market?src=qr`, potem `/` → `/stores`); splash: `e3-8-start-0-*` (ładowanie strony z
+  `index.html`, przed startem Fluttera), `-1-animacja-*`, `-2-wolny-serwer-*`. Do zrzutów splasha i stron użyłem
+  lokalnej atrapy API (sztuczne tokeny, odświeżenie sesji opóźnione o 9 s) — bez bazy i bez prawdziwych kont.
+- Poprawka po zrzutach: nieaktywne kropki postępu były prawie niewidoczne (kolor obrysu na tle) → przygaszony kolor tekstu.
+
+### Otwarte
+
+- Ekran ładowania z `index.html` (przed startem Fluttera) wygląda inaczej niż splash (sam napis, inne położenie) —
+  przejście jest widoczne przy wolnym łączu. Można go upodobnić (maskotka + logo w HTML) przy E3-9 lub planie PWA.
 - Przegląd Codexa — razem z E3-4…E3-7 i siecią sklepów, po 2026-12-14.
