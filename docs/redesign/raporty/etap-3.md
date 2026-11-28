@@ -1,7 +1,7 @@
 # Raport Etapu 3 — Redesign ekranów (Claude Code → ChatGPT Codex)
 
 Etap rozpoczęty 2026-11-24 po PASS Etapu 2 (Codex, `6ef4b1e`) i akceptacji właściciela. Raport rośnie z każdym
-zadaniem. Status wg Claude Code: **E3-1a, E3-2 i E3-3 gotowe do weryfikacji; E3-1b przywrócone na `main` 2026-11-27 po kopii bazy (patrz rozdział E3-1b); E3-4, E3-5 i E3-6 zrobione lokalnie na gałęzi `siec-sklepow` (czekają na przegląd Codexa)** — nie uznaję zadania ani etapu za zaliczone.
+zadaniem. Status wg Claude Code: **E3-1a, E3-2 i E3-3 gotowe do weryfikacji; E3-1b przywrócone na `main` 2026-11-27 po kopii bazy (patrz rozdział E3-1b); E3-4, E3-5, E3-6 i E3-7 zrobione lokalnie na gałęzi `siec-sklepow` (czekają na przegląd Codexa)** — nie uznaję zadania ani etapu za zaliczone.
 Nowej wersji aplikacji **nie wdrożono** (app.dowózka.pl to nadal stara wersja).
 
 ## E3-1a — Start (część aplikacji, bez zmian serwera)
@@ -515,3 +515,42 @@ stare `empty_box.svg`); oś statusów (`OrderTimeline`, węzeł, kolejność, et
 
 - Przycisk Google: ukryty do czasu wdrożenia logowania Google w aplikacji — do potwierdzenia przez właściciela.
 - Przegląd Codexa — razem z E3-4, E3-5 i siecią sklepów, po 2026-12-14.
+
+## E3-7 — Konto, adresy, powiadomienia, opinie — LOKALNIE
+
+Baza: `79a6b22` (E3-6). Ryzyko wg planu: niskie. Zakres: porządek sekcji, karty. Bez zmian serwera; **reguły
+walidacji formularzy bez zmian**.
+
+### Co zmieniono
+
+| Ekran | Przed | Po |
+|---|---|---|
+| Konto | karta z ikoną konta; jedna karta z 5 pozycjami w przypadkowej kolejności; `SegmentedButton` wyglądu | `ZzProfileHeader` (inicjały, imię, e-mail); sekcje **Zakupy** (Moje zamówienia, Moje adresy z opisem), **Konto** (Powiadomienia z **licznikiem nieprzeczytanych**, Zmień hasło), **Pomoc** (Zgłoś uwagę), **Wygląd** (`ZzModeSwitch` System/Jasny/Ciemny); `ZzMenuGroup` + `ZzMenuRow` (≥ 56 px, etykieta z liczbą nowych dla czytnika); „Moje zamówienia" przełącza zakładkę (`go`) zamiast nakładać ją na stos |
+| Moje adresy | `_AddressCard` (lokalna), usuwanie **bez potwierdzenia**, błąd „Ustaw domyślny"/„Usuń" ginął bez śladu (nieobsłużony wyjątek), błąd listy = tekst wyjątku | `ZzAddressCard` w `core/ui` (domyślny na górze, obrys marki, ikona miejsca); **„Usunąć adres?"** z „Anuluj"; błąd akcji → komunikat; błąd listy → `ErrorView` z ponowieniem; pusty stan z przyciskiem „Dodaj adres" (pływający przycisk dopiero przy niepustej liście) |
+| Formularz adresu | `_AddressForm` (lokalny), błędy w `SnackBar` (pod arkuszem — niewidoczne), etykiety „Kod poczt…", „Nr lokalu (op…" ucięte przy 375 px | `ZzAddressForm` w `core/ui` (zapis przez `onSave`, bez zależności od providerów); błędy pod przyciskiem (`ZzFieldError`), te same reguły; etykiety zawsze uniesione + podpowiedzi („00-000", „opcjonalnie"); autouzupełnianie (ulica, kod, miasto); uchwyt arkusza |
+| Powiadomienia | lista z ikoną dzwonka, sam tytuł i data; dotknięcie tylko oznacza jako przeczytane; dzwonek nie odświeżał się | sekcje **Nowe / Wcześniejsze**; `ZzNotificationCard` z ikoną rodzaju, opisem (np. „Kierowca jest w drodze.") i czasem; **dotknięcie → przeczytane + otwarcie zamówienia** (numer z `payload`, `{"OrderId":…}`); licznik w dzwonku i w Koncie odświeżany; pusty stan z opisem, błąd bez tekstu wyjątku |
+| Zgłoś uwagę | `SegmentedButton`, błędy w `SnackBar` | `ZzModeSwitch` Błąd/Pomysł/Inne; błędy pod przyciskiem; reguły bez zmian (podziękowanie po wysłaniu nadal w pasku — ekran się zamyka) |
+| Zmiana hasła | błędy w `SnackBar` | błędy pod przyciskiem, te same reguły; podpowiedzi autouzupełniania (obecne / nowe hasło) |
+
+Opisy powiadomień są po stronie aplikacji (API zwraca tylko szablon) i nie powtarzają tekstu serwera „Oczekuje na
+płatność" — przy zamówieniach testowych pilotażu byłby nieprawdziwy. Po E3-7 w `lib/features` nie ma lokalnych kart ani
+przycisków (kryterium E2-3 „po Etapie 3").
+
+### Wyniki
+
+- `flutter analyze` — 0 uwag; `flutter test` — **224/224** (nowy `account_screens_test.dart`: 16 testów — inicjały,
+  numer zamówienia z `payload` i opisy, sekcje + licznik + etykieta dla czytnika + zmiana wyglądu, przejście do adresów,
+  Konto 360 × 600 / 130 %, formularz adresu (każda reguła pod przyciskiem, brak `SnackBar`, zapis → lista), błąd
+  zapisu z serwera w formularzu, domyślny na górze + usuwanie z potwierdzeniem i anulowaniem, błąd „Ustaw domyślny"
+  widoczny, adresy i formularz 360 × 600 / 130 %, powiadomienia: sekcje, dotknięcie → przeczytane + zamówienie +
+  odświeżenie, nieaktywne przeczytane bez zamówienia, pusty stan, błąd bez tekstu wyjątku, 130 %; zgłoszenie uwagi z
+  rodzajem; zmiana hasła — reguły i błąd serwera); `verify_email_card_test` bez zmian.
+- **Zrzuty** (`zrzuty-etap-3/e37/`, 375×812 i 1280×900, 0 px przewijania w bok): lokalne API (świeża baza, seed
+  Rapacz, `Pilot__PaymentMode=test`), konto z 2 adresami i 2 powiadomieniami (powitanie + zamówienie złożone
+  prawdziwym checkoutem), „przed" z `79a6b22`, „po" z drzewa: `e3-7-{przed,po}-konto-*`, `-adresy-*`,
+  `-adres-formularz-*`, `-powiadomienia-*`, `-uwaga-*`, `-haslo-*`; błąd: `e3-7-po-haslo-blad-*`.
+- Poprawka po zrzutach: ucięte etykiety formularza adresu.
+
+### Otwarte
+
+- Przegląd Codexa — razem z E3-4…E3-7 i siecią sklepów, po 2026-12-14.

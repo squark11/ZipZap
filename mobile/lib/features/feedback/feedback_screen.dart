@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/providers.dart';
 import '../../core/theme/zz_theme.dart';
+import '../../core/ui/ui.dart';
 import '../../core/widgets/captcha_field.dart';
 
 /// Ekran „Zgłoś uwagę" — użytkownik pisze, co poprawić. Dołączamy kontekst dla zespołu.
@@ -22,6 +23,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
   String _type = 'Idea';
   bool _sending = false;
   String? _captchaToken;
+  String? _error;
 
   @override
   void initState() {
@@ -37,15 +39,19 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
   }
 
   Future<void> _submit(bool captchaEnabled) async {
+    if (_sending) return;
     if (_message.text.trim().isEmpty) {
-      _snack('Napisz, co chcesz zgłosić.');
+      setState(() => _error = 'Napisz, co chcesz zgłosić.');
       return;
     }
     if (captchaEnabled && (_captchaToken == null || _captchaToken!.isEmpty)) {
-      _snack('Potwierdź, że nie jesteś robotem.');
+      setState(() => _error = 'Potwierdź, że nie jesteś robotem.');
       return;
     }
-    setState(() => _sending = true);
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
     try {
       await ref
           .read(feedbackRepositoryProvider)
@@ -60,7 +66,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
       _snack('Dziękujemy! Uwaga została wysłana.');
       context.pop();
     } on ApiException catch (e) {
-      _snack(e.message);
+      if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -75,24 +81,16 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Zgłoś uwagę')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(ZzSpace.screen, ZzSpace.sm, ZzSpace.screen, ZzSpace.xxl),
         children: [
           Text('Co możemy poprawić?', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
           Text('Twoja uwaga pomaga nam ulepszać aplikację.', style: TextStyle(color: context.zz.textMuted)),
           const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<String>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 'Bug', label: Text('Błąd')),
-                ButtonSegment(value: 'Idea', label: Text('Pomysł')),
-                ButtonSegment(value: 'Other', label: Text('Inne')),
-              ],
-              selected: {_type},
-              onSelectionChanged: (s) => setState(() => _type = s.first),
-            ),
+          ZzModeSwitch(
+            labels: const ['Błąd', 'Pomysł', 'Inne'],
+            selected: const ['Bug', 'Idea', 'Other'].indexOf(_type),
+            onChanged: (i) => setState(() => _type = const ['Bug', 'Idea', 'Other'][i]),
           ),
           const SizedBox(height: 16),
           TextField(
@@ -128,6 +126,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
                   )
                 : const Text('Wyślij uwagę'),
           ),
+          if (_error != null) ZzFieldError(_error!),
         ],
       ),
     );

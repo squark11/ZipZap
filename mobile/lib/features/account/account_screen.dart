@@ -5,9 +5,12 @@ import 'package:go_router/go_router.dart';
 import '../../core/providers.dart';
 import '../../core/theme/theme_mode_controller.dart';
 import '../../core/theme/zz_theme.dart';
+import '../../core/ui/ui.dart';
+import '../../core/widgets/notifications_bell.dart';
 import '../../core/widgets/zz_icon.dart';
 import 'verify_email_card.dart';
 
+/// Zakładka „Konto" (E3-7): nagłówek z inicjałami, sekcje Zakupy / Konto / Pomoc / Wygląd, wylogowanie.
 class AccountScreen extends ConsumerWidget {
   const AccountScreen({super.key});
 
@@ -16,114 +19,88 @@ class AccountScreen extends ConsumerWidget {
     final auth = ref.watch(authControllerProvider);
     final user = auth.user;
     final mode = ref.watch(themeModeProvider);
+    final p = context.zz;
+    final unread = auth.isAuthenticated ? ref.watch(unreadCountProvider).valueOrNull ?? 0 : 0;
+    Widget zz(String name) => ZzIcon(name, size: 22, color: p.heading);
+    Widget mi(IconData icon) => Icon(icon, size: 22, color: p.heading);
+    const gap = SizedBox(height: ZzSpace.xl);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Konto')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(ZzSpace.screen, ZzSpace.sm, ZzSpace.screen, ZzSpace.xxl),
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 26,
-                    backgroundColor: context.zz.brandTint,
-                    child: ZzIcon('account', size: 26, color: context.zz.brandStrong),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(user?.fullName ?? 'Klient', style: Theme.of(context).textTheme.titleMedium),
-                        Text(user?.email ?? '', style: TextStyle(color: context.zz.textMuted)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          ZzProfileHeader(name: user?.fullName ?? 'Klient', email: user?.email ?? ''),
           // Niepotwierdzony adres e-mail: przypomnienie + ponowna wysyłka linku (stan z API; brak danych = bez karty).
           if (auth.isAuthenticated && ref.watch(emailVerifiedProvider).valueOrNull == false) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: ZzSpace.lg),
             VerifyEmailCard(email: user?.email ?? ''),
           ],
-          const SizedBox(height: 16),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: ZzIcon('orders', size: 22, color: context.zz.heading),
-                  title: const Text('Moje zamówienia'),
-                  trailing: ZzIcon('chevron_right', size: 20, color: context.zz.textMuted),
-                  onTap: () => context.push('/orders'),
+          gap,
+          ZzMenuGroup(
+            title: 'Zakupy',
+            children: [
+              ZzMenuRow(leading: zz('orders'), title: 'Moje zamówienia', onTap: () => context.go('/orders')),
+              if (auth.isAuthenticated)
+                ZzMenuRow(
+                  leading: mi(Icons.location_on_outlined),
+                  title: 'Moje adresy',
+                  subtitle: 'Adresy dostawy do wyboru przy zamówieniu',
+                  onTap: () => context.push('/addresses'),
                 ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: ZzIcon('bell', size: 22, color: context.zz.heading),
-                  title: const Text('Powiadomienia'),
-                  trailing: ZzIcon('chevron_right', size: 20, color: context.zz.textMuted),
-                  onTap: () => context.push('/notifications'),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: Icon(Icons.feedback_outlined, size: 22, color: context.zz.heading),
-                  title: const Text('Zgłoś uwagę'),
-                  subtitle: const Text('Co możemy poprawić?'),
-                  trailing: ZzIcon('chevron_right', size: 20, color: context.zz.textMuted),
-                  onTap: () => context.push('/feedback?from=account'),
-                ),
-                if (auth.isAuthenticated) ...[
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: Icon(Icons.home_outlined, size: 22, color: context.zz.heading),
-                    title: const Text('Moje adresy'),
-                    trailing: ZzIcon('chevron_right', size: 20, color: context.zz.textMuted),
-                    onTap: () => context.push('/addresses'),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: Icon(Icons.lock_outline, size: 22, color: context.zz.heading),
-                    title: const Text('Zmień hasło'),
-                    trailing: ZzIcon('chevron_right', size: 20, color: context.zz.textMuted),
-                    onTap: () => context.push('/change-password'),
-                  ),
-                ],
-              ],
-            ),
+            ],
           ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Wygląd', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<ThemeMode>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: ThemeMode.system, label: Text('System')),
-                        ButtonSegment(value: ThemeMode.light, label: Text('Jasny')),
-                        ButtonSegment(value: ThemeMode.dark, label: Text('Ciemny')),
-                      ],
-                      selected: {mode},
-                      onSelectionChanged: (s) => ref.read(themeModeProvider.notifier).setMode(s.first),
-                    ),
-                  ),
-                ],
+          gap,
+          ZzMenuGroup(
+            title: 'Konto',
+            children: [
+              ZzMenuRow(
+                leading: zz('bell'),
+                title: 'Powiadomienia',
+                badge: unread,
+                onTap: () => context.push('/notifications'),
+              ),
+              if (auth.isAuthenticated)
+                ZzMenuRow(
+                  leading: mi(Icons.lock_outline),
+                  title: 'Zmień hasło',
+                  onTap: () => context.push('/change-password'),
+                ),
+            ],
+          ),
+          gap,
+          ZzMenuGroup(
+            title: 'Pomoc',
+            children: [
+              ZzMenuRow(
+                leading: mi(Icons.feedback_outlined),
+                title: 'Zgłoś uwagę',
+                subtitle: 'Co możemy poprawić?',
+                onTap: () => context.push('/feedback?from=account'),
+              ),
+            ],
+          ),
+          gap,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(ZzSpace.xs, 0, 0, ZzSpace.sm),
+            child: Semantics(
+              header: true,
+              child: Text(
+                'Wygląd',
+                style: TextStyle(color: p.textMuted, fontWeight: FontWeight.w600, fontSize: 13, letterSpacing: 0.2),
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          ZzModeSwitch(
+            labels: const ['System', 'Jasny', 'Ciemny'],
+            selected: const [ThemeMode.system, ThemeMode.light, ThemeMode.dark].indexOf(mode),
+            onChanged: (i) => ref
+                .read(themeModeProvider.notifier)
+                .setMode(const [ThemeMode.system, ThemeMode.light, ThemeMode.dark][i]),
+          ),
+          const SizedBox(height: ZzSpace.xxl),
           OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(foregroundColor: context.zz.danger),
+            style: OutlinedButton.styleFrom(foregroundColor: p.danger),
             icon: const Icon(Icons.logout),
             label: const Text('Wyloguj się'),
             onPressed: () async {

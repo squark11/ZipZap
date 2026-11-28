@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/providers.dart';
 import '../../core/theme/zz_theme.dart';
+import '../../core/ui/ui.dart';
 
 class ChangePasswordScreen extends ConsumerStatefulWidget {
   const ChangePasswordScreen({super.key});
@@ -19,6 +20,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   final _confirm = TextEditingController();
   bool _busy = false;
   bool _obscure = true;
+  String? _error;
 
   @override
   void dispose() {
@@ -31,19 +33,23 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   void _snack(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
   Future<void> _submit() async {
+    if (_busy) return;
+    String? invalid;
     if (_current.text.isEmpty || _next.text.isEmpty) {
-      _snack('Podaj obecne i nowe hasło.');
+      invalid = 'Podaj obecne i nowe hasło.';
+    } else if (_next.text.length < 6) {
+      invalid = 'Nowe hasło musi mieć co najmniej 6 znaków.';
+    } else if (_next.text != _confirm.text) {
+      invalid = 'Hasła nie są takie same.';
+    }
+    if (invalid != null) {
+      setState(() => _error = invalid);
       return;
     }
-    if (_next.text.length < 6) {
-      _snack('Nowe hasło musi mieć co najmniej 6 znaków.');
-      return;
-    }
-    if (_next.text != _confirm.text) {
-      _snack('Hasła nie są takie same.');
-      return;
-    }
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       await ref.read(authRepositoryProvider).changePassword(_current.text, _next.text);
       if (mounted) {
@@ -51,7 +57,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         context.pop();
       }
     } on ApiException catch (e) {
-      _snack(e.message);
+      if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -84,18 +90,24 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
           TextField(
             controller: _current,
             obscureText: _obscure,
+            autofillHints: const [AutofillHints.password],
+            textInputAction: TextInputAction.next,
             decoration: const InputDecoration(labelText: 'Obecne hasło'),
           ),
           const SizedBox(height: 14),
           TextField(
             controller: _next,
             obscureText: _obscure,
+            autofillHints: const [AutofillHints.newPassword],
+            textInputAction: TextInputAction.next,
             decoration: const InputDecoration(labelText: 'Nowe hasło', helperText: 'Min. 6 znaków'),
           ),
           const SizedBox(height: 14),
           TextField(
             controller: _confirm,
             obscureText: _obscure,
+            autofillHints: const [AutofillHints.newPassword],
+            textInputAction: TextInputAction.done,
             decoration: const InputDecoration(labelText: 'Powtórz nowe hasło'),
             onSubmitted: (_) => _submit(),
           ),
@@ -110,6 +122,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                   )
                 : const Text('Zapisz nowe hasło'),
           ),
+          if (_error != null) ZzFieldError(_error!),
         ],
       ),
     );
