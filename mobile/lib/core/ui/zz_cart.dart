@@ -173,12 +173,17 @@ class ZzSummaryRow extends StatelessWidget {
   final String value;
   final bool strong;
   final bool mutedValue;
+
+  /// Krótka etykieta, długa wartość (np. „bez opłaty — zamówienie testowe"): wartość dostaje całą resztę szerokości,
+  /// zamiast połowy rzędu.
+  final bool wideValue;
   const ZzSummaryRow({
     super.key,
     required this.label,
     required this.value,
     this.strong = false,
     this.mutedValue = false,
+    this.wideValue = false,
   });
 
   @override
@@ -197,9 +202,10 @@ class ZzSummaryRow extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Flexible(child: Text(label, style: style)),
+          if (wideValue) Text(label, style: style) else Flexible(child: Text(label, style: style)),
           const SizedBox(width: ZzSpace.md),
           Flexible(
+            flex: wideValue ? 100 : 1,
             child: Text(
               value,
               textAlign: TextAlign.right,

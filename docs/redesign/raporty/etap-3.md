@@ -345,3 +345,70 @@ Zauważone przy zrzutach (do poprawki): przy minimum zamówienia 0 zł karta i n
 - **Lejek bez przewijania** — plan E3-4 rozszerzony (pkt 3a), zatwierdzony przez Codexa po 10 rundach.
 - **Sieć sklepów** — klient widzi jeden „Rapacz Market", lokalizację dobiera system: plan
   [`plany/siec-sklepow.md`](../plany/siec-sklepow.md) w przeglądzie Codexa.
+
+## E3-4 — Checkout w 3 krokach (Adres → Termin → Podsumowanie) — LOKALNIE, przed przeglądem Codexa
+
+Plan: [`plany/e3-4-checkout.md`](../plany/e3-4-checkout.md) (zatwierdzony po 10 rundach; **pkt 0 „sieć sklepów"
+czeka na przegląd** — limit konta Codexa do 2026-12-14). Właściciel zdecydował (2026-11-28): kodujemy lokalnie teraz,
+Codex sprawdza plan i kod razem po powrocie; **bez wdrożenia przed akceptacją Codexa**. Gałąź `siec-sklepow`.
+
+### Co zmieniono
+
+- `features/checkout/checkout_screen.dart` — przepisany: jeden `State`, 3 kroki jako widoki, `ZzStepProgress`,
+  przyklejony `ZzActionBar` („Wstecz" + „Dalej" / „Zamów i zapłać" / w trybie testowym „Złóż zamówienie"),
+  `PopScope` (systemowe „wstecz" cofa o krok), przenikanie ≤ 250 ms (0 ms przy „ogranicz ruch").
+- **Pkt 0 (sieć):** jeden odczyt `GET /ordering/storefronts/{id}/delivery-options` (`deliveryOptionsProvider`,
+  klucz: sklep + kod + opcjonalne położenie ze Startu) zamiast `zones`/`slots`/`purchasing-round` — dla każdego
+  sklepu (pojedynczy = sam sklep). Krok 1: ulica i numer, kod pocztowy (wstępnie z nagłówka Startu), miejscowość,
+  telefon; `deliveryAddress` składany „{ulica}, {kod} {miejscowość}"; żądanie zamówienia ma `postalCode` (+ `latitude`/
+  `longitude` tylko, gdy klient udostępnił położenie). Zmiana kodu = nowy odczyt i wyczyszczona strefa/termin.
+  `served: false` → „Ten sklep nie dowozi jeszcze pod ten kod pocztowy". Nazwa ani adres lokalizacji nigdzie w UI.
+- **Bramki (2.4, 2.10):** „Dalej" tylko przy spełnionych warunkach kroku; odczyt liczy się tylko świeży
+  (`hasValue && !isLoading && !isRefreshing && !hasError`); po odświeżeniu wybór spoza listy / bez miejsc / przed
+  rundą jest czyszczony z komunikatem; runda w chwili wysyłki z tego samego odczytu.
+- **Wysyłka (2.11):** `if (_submitting) return`; brak odpowiedzi, przekroczony czas albo 5xx = niepewny wynik →
+  pola i wybory zablokowane, „Ponów wysyłanie (te same dane)" (te same argumenty i klucz) i „Sprawdź w Zamówieniach";
+  4xx odblokowuje edycję i pokazuje komunikat serwera; 409 odświeża rundę i terminy, przy zniknięciu terminu —
+  „Wybierz termin ponownie" ze skokiem do kroku 2.
+- Nowe komponenty `core/ui/zz_checkout.dart`: `ZzStepProgress`, `ZzChoiceCard` (strefa, 48 px), `ZzSlotCard`
+  (chip dnia/godziny, 48 px), `ZzEditableRow` (wiersz z „Zmień"), `ZzActionBar`. `ZzSummaryRow` dostał `wideValue`
+  (długa wartość „bez opłaty — zamówienie testowe" nie dzieli rzędu na pół). `models/delivery.dart`: `DeliveryOptions`,
+  `TimeSlot.hours`; `OrderingRepository`: `getDeliveryOptions`, `checkout(postalCode, latitude, longitude)`.
+
+### Odstępstwa od planu (jawnie)
+
+| Plan | Zrobione | Dlaczego |
+|---|---|---|
+| Krok 1: 4 pola jedno pod drugim | kod i miejscowość w jednym rzędzie, etykiety zawsze nad polem z przykładem | bez przewijania przy 360 × 600 mieszczą się 2 strefy (pkt 0 gwarantuje do 2); etykieta „Kod pocztowy" w całości |
+| 4 strefy bez przewijania (3a) | do 2 stref bez przewijania; 3–4 strefy — lista się przewija, przycisk zawsze widoczny | pkt 0: 4 pola adresu; w sieci `delivery-options` zwraca strefy jednej lokalizacji obejmujące kod (Rapacz: 1) |
+| Krok 2: nagłówki „Dzień"/„Godzina" | bez widocznych nagłówków — grupy opisane dla czytnika ekranu | budżet wysokości 8 dni × 12 godzin |
+| Kolejność komunikatów 2.4 (runda pierwsza) | runda po adresie i strefie | runda przychodzi z odczytu zależnego od kodu pocztowego (pkt 0) |
+| Dokumenty: `legal == null` nie blokowało | ładowanie i błąd dokumentów blokują złożenie (z „Spróbuj ponownie") | ostrzej po stronie klienta (pkt 2.5 — bez wymaganej zgody nie da się złożyć) |
+| Tytuł „Dostawa — zamówienie testowe", przycisk „Złóż zamówienie testowe" / „…i przejdź do płatności" | tytuł „Dostawa", przyciski „Złóż zamówienie" (tryb testowy, etykieta w pasku postępu) / „Zamów i zapłać" | ucięte przy 375 px (zrzut z pierwszego przebiegu) |
+| 5.8 diff żądań przed/po (`f3aeab4`) | nie robiony | pkt 0 celowo zmienia żądanie (`postalCode`, adres ze struktury); zapisane żądanie z przejścia na żywo poniżej |
+| 5.9 zrzuty stanów błędów | stany pokryte testami widżetów; zrzuty PNG tylko ścieżki szczęśliwej | do uzupełnienia przy przeglądzie Codexa |
+
+Testy widżetów ładują prawdziwe czcionki Inter/Poppins (`test/support/app_fonts.dart`) — domyślna czcionka testów
+ma kwadratowe znaki i zawijała teksty częściej niż telefon (fałszywe przekroczenia wysokości).
+
+### Wyniki
+
+- `flutter analyze` — 0 uwag; `flutter test` — **176/176** (nowy `checkout_flow_test.dart`: 27 testów — dokładne
+  żądanie, kod ze Startu i zmiana kodu, bramki kroku 1, „nie dowozimy", 0 stref, brak auto-wyboru strefy, 4 i 2 strefy,
+  8 dni × 12 godzin, brak rundy, brak miejsc, krok 3 z wymaganą zgodą + 3 dokumentami + długim adresem + trybem
+  testowym bez przewijania, tester zablokowany, podwójne dotknięcie, niepewny wynik (brak sieci, 500), 400, 409,
+  odświeżanie i błąd odświeżenia, dokumenty, wstecz/PopScope, zmiana strefy, klawiatura 260 px, tekst 130 % z
+  przejściem „Dalej" przez pola, 1280 px, pola ≥ 48 px, „ogranicz ruch", etykieta dla czytnika, model, kształt żądania).
+- **Przejście na żywo** (lokalne API z gałęzi `siec-sklepow`, świeża baza, seed Rapacz Market, `Pilot__PaymentMode=test`,
+  konto testera tej bazy, bezgłowy Edge + CDP, klikanie przez drzewo semantyki): Start (jedna witryna) → sklep → 2
+  produkty → koszyk → krok 1 → krok 2 → krok 3 → zamówienie testowe → śledzenie, w 375 × 667 i 1280 × 800.
+  Serwer przydzielił zamówienie z kodem 34-721 do lokalizacji „Raba Wyżna" (witryna „Rapacz Market").
+  Zrzuty: `zrzuty-etap-3/e34/`; żądanie (zredagowane: token koszyka, ulica, telefon; nagłówki bez wartości):
+  `zrzuty-etap-3/e34/checkout-request.json` — `expectedRoundStartsAtUtc` równe `round.startsAtUtc` z odczytu,
+  `postalCode` = kod w adresie, nagłówek `Idempotency-Key`.
+
+### Otwarte
+
+- Przegląd Codexa: plan pkt 0 + kod E3-4 + kod sieci sklepów (serwer i panel) — po 2026-12-14.
+- Sprawdzenie na telefonie właściciela (klawiatura systemowa, autouzupełnianie adresu).
+- Zrzuty stanów błędów (5.9).

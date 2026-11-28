@@ -1,6 +1,8 @@
 # Plan E3-4 — Checkout w 3 krokach (Adres → Termin → Podsumowanie)
 
-Status: zatwierdzony przez Codexa (10 rund) → **zmieniony po decyzji „sieć sklepów" (pkt 0) — ponowny przegląd**.
+Status: zatwierdzony przez Codexa (10 rund) → **zmieniony po decyzji „sieć sklepów" (pkt 0) — ponowny przegląd**
+(runda 11 przerwana limitem konta Codexa; do 2026-12-14). **Zaimplementowany lokalnie 2026-11-28 za zgodą właściciela**
+(raport: `raporty/etap-3.md` → E3-4); przegląd Codexa planu i kodu razem, bez wdrożenia przed akceptacją.
 Wcześniej: rundy 6–10 po dodaniu wymagania właściciela „lejek bez
 przewijania", pkt 3a. Przebieg: `raporty/e3-4-plan-codex.md`. Przed kodowaniem. Zadanie oznaczone w planie jako **wysokie ryzyko — osobny
 przegląd Codexa**. Tylko aplikacja (`mobile/`); serwer, panel i baza bez zmian.

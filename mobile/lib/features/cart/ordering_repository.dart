@@ -52,6 +52,18 @@ class OrderingRepository {
     return RoundPreview.fromJson(data as Map<String, dynamic>);
   }
 
+  /// Opcje dostawy pod kod pocztowy: strefy, terminy i runda w jednym odczycie. Dla sieci sklepów serwer sam wybiera
+  /// lokalizację realizującą (bez jej danych w odpowiedzi); dla sklepu pojedynczego — sam sklep.
+  Future<DeliveryOptions> getDeliveryOptions(String storeId, String postalCode, {double? lat, double? lng}) async {
+    final q = <String, dynamic>{'postalCode': postalCode};
+    if (lat != null && lng != null) {
+      q['lat'] = lat;
+      q['lng'] = lng;
+    }
+    final data = await _api.get('/ordering/storefronts/$storeId/delivery-options', query: q);
+    return DeliveryOptions.fromJson(data as Map<String, dynamic>);
+  }
+
   Future<List<DeliveryZone>> listZones(String storeId) async {
     final data = await _api.get('/ordering/stores/$storeId/zones');
     return (data as List).map((e) => DeliveryZone.fromJson(e as Map<String, dynamic>)).toList();
@@ -75,6 +87,9 @@ class OrderingRepository {
     required String idempotencyKey,
     bool consentAccepted = false,
     DateTime? expectedRoundStartsAtUtc,
+    String? postalCode,
+    double? latitude,
+    double? longitude,
   }) async {
     final data = await _api.post(
       '/ordering/carts/$cartId/checkout',
@@ -88,6 +103,10 @@ class OrderingRepository {
         'consentAccepted': consentAccepted,
         // Runda pokazana klientowi — gdy termin graniczny minie, serwer odrzuca (409) zamiast przesuwać po cichu.
         'expectedRoundStartsAtUtc': ?expectedRoundStartsAtUtc?.toUtc().toIso8601String(),
+        // Sieć sklepów: kod pocztowy dostawy (ten sam co w adresie) i — gdy klient sam udostępnił — położenie.
+        'postalCode': ?postalCode,
+        'latitude': ?latitude,
+        'longitude': ?longitude,
       },
     );
     return Order.fromJson(data as Map<String, dynamic>);

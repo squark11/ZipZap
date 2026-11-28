@@ -1,0 +1,24 @@
+{
+  "method": "POST",
+  "path": "/api/ordering/carts/deda48d3-a601-471a-9560-ea5f9d88cdd0/checkout",
+  "headers": [
+    "sec-ch-ua-platform",
+    "Referer",
+    "X-Correlation-Id",
+    "Idempotency-Key",
+    "sec-ch-ua",
+    "sec-ch-ua-mobile",
+    "User-Agent",
+    "Content-Type"
+  ],
+  "body": {
+    "token": "<token koszyka>",
+    "deliveryZoneId": "ac52b5ee-d2e7-4359-904b-52db43b9838d",
+    "timeSlotId": "f96c9158-5f12-4656-bb2e-747dca00bd24",
+    "deliveryAddress": "<ulica>, 34-721 Raba Wyżna",
+    "contactPhone": "<telefon>",
+    "consentAccepted": false,
+    "expectedRoundStartsAtUtc": "2026-11-28T11:00:00.000Z",
+    "postalCode": "34-721"
+  }
+}
