@@ -1,7 +1,7 @@
 # Raport Etapu 3 — Redesign ekranów (Claude Code → ChatGPT Codex)
 
 Etap rozpoczęty 2026-11-24 po PASS Etapu 2 (Codex, `6ef4b1e`) i akceptacji właściciela. Raport rośnie z każdym
-zadaniem. Status wg Claude Code: **E3-1a, E3-2 i E3-3 gotowe do weryfikacji; E3-1b przywrócone na `main` 2026-11-27 po kopii bazy (patrz rozdział E3-1b); E3-4 i E3-5 zrobione lokalnie na gałęzi `siec-sklepow` (czekają na przegląd Codexa)** — nie uznaję zadania ani etapu za zaliczone.
+zadaniem. Status wg Claude Code: **E3-1a, E3-2 i E3-3 gotowe do weryfikacji; E3-1b przywrócone na `main` 2026-11-27 po kopii bazy (patrz rozdział E3-1b); E3-4, E3-5 i E3-6 zrobione lokalnie na gałęzi `siec-sklepow` (czekają na przegląd Codexa)** — nie uznaję zadania ani etapu za zaliczone.
 Nowej wersji aplikacji **nie wdrożono** (app.dowózka.pl to nadal stara wersja).
 
 ## E3-1a — Start (część aplikacji, bez zmian serwera)
@@ -468,3 +468,50 @@ w `features/orders/order_status_copy.dart` (bez obietnic spoza reguł pilotażu 
 - Przegląd Codexa (razem z E3-4 i siecią sklepów) — po 2026-12-14.
 - Zmiany statusu w panelu (przez sklep i kierowcę) przetestowane tu tylko ustawieniem statusu w lokalnej bazie;
   pełny przebieg sklep → kierowca → klient na żywo przy próbie generalnej przed wdrożeniem.
+
+## E3-6 — Logowanie, rejestracja, reset hasła — LOKALNIE
+
+Baza: `8c96dfb` (E3-5). Ryzyko wg planu: niskie. Zakres: układ z ilustracją; **pola i reguły walidacji bez zmian**.
+Bez zmian serwera.
+
+### Co zmieniono
+
+| Element | Przed | Po |
+|---|---|---|
+| Układ | tekst + pola na pustym tle | `ZzAuthLayout`: maskotka-dostawca (`illustrations/mascot.svg`), nagłówek, opis, formularz; **telefon** — ilustracja nad formularzem, chowana przy otwartej klawiaturze (stan klawiatury z okna, bo `Scaffold` zdejmuje go z `MediaQuery` treści) i w rejestracji na niskim ekranie (< 700 px); **≥ 840 px** — panel marki z ilustracją i trzema faktami („Ty wybierasz dzień i godziny dostawy" itd. — bez obietnic spoza pilotażu) + formularz 420 px |
+| Logowanie ↔ rejestracja | link na dole „Nie masz konta? Zarejestruj się" | przełącznik `ZzModeSwitch` „Logowanie / Rejestracja" na górze (48 px, semantyka zaznaczenia); błąd poprzedniego trybu znika przy zmianie |
+| Komunikaty błędów | `SnackBar` (znika po kilku s, zasłania dół) | `ZzFieldError` pod przyciskiem, z ikoną, `liveRegion` (czytnik ekranu odczytuje); **te same reguły w tej samej kolejności i z tą samą treścią** (`_validate`) |
+| „Nie pamiętasz hasła?" | osobny link pod przełącznikiem | pod polem hasła, do prawej (wzorzec znany z innych aplikacji); dalej przenosi wpisany e-mail |
+| Autouzupełnianie | brak podpowiedzi | `AutofillGroup` + `email`, `password` / `newPassword`, `name`; „Dalej" na klawiaturze przechodzi przez pola rejestracji, „Gotowe" wysyła |
+| Przycisk „Kontynuuj z Google" | zawsze widoczny; bez konfiguracji pokazywał „będzie dostępne po konfiguracji" | **ukryty, dopóki `AppConfig.googleSignInEnabled` = false** (stała w kodzie — dziś false), bez martwego przycisku; po włączeniu zachowanie jak dotąd |
+| Reset — formularz | ten sam tekst, pole, przycisk | w `ZzAuthLayout` z maskotką; „Wróć do logowania" także przed wysłaniem |
+| Reset — po wysłaniu | ikona koperty, „Wyślij ponownie" przed „Wróć do logowania" | ilustracja sukcesu (`state_success.svg`); kroki „Co dalej?" ponumerowane (`ZzInfoList`); główny przycisk „Wróć do logowania", pod nim „Wyślij ponownie za N s"; treść odpowiedzi (bez zdradzania, czy konto istnieje) i odliczanie 60 s bez zmian |
+| Lokalne elementy | `_InfoBox`, `_MockMailNotice`, `_ErrorText` w `forgot_password_screen.dart` | przeniesione do `core/ui/zz_auth.dart` jako `ZzInfoList`, `ZzMockMailNotice`, `ZzFieldError` (mapowanie z planu E2-3) |
+| Szerokość trasy | `/login`, `/forgot-password` w kolumnie 640 px | 1040 px (miejsce na panel marki) |
+
+Przy okazji — zaległości z E3-5 (w tym commicie): pusty stan zamówień ma ilustrację `state_no_orders.svg` (było
+stare `empty_box.svg`); oś statusów (`OrderTimeline`, węzeł, kolejność, etykiety, ikony kroków) przeniesiona z ekranu
+śledzenia do `core/ui/zz_orders.dart` — plan E2-3 przypisał `_StatusNode` do E3-5. Poza `_AddressCard` (E3-7) w
+`lib/features` nie zostały lokalne karty ani przyciski.
+
+### Wyniki
+
+- `flutter analyze` — 0 uwag; `flutter test` — **208/208** (nowy `auth_screens_test.dart`: 14 testów — przełącznik
+  trybu i znikanie błędu, każda reguła walidacji pod przyciskiem i brak `SnackBar`, rejestracja → cel, błąd z serwera
+  z `liveRegion`, logowanie z klawiatury → cel, podpowiedzi autouzupełniania, brak przycisku Google, przeniesienie
+  e-maila do resetu, 360 × 600 przy 100 % i 130 % (przycisk bez przewijania, ilustracja widoczna), rejestracja 360 × 600
+  bez ilustracji z przyciskiem bez przewijania, rejestracja 130 % bez przepełnień, klawiatura chowa ilustrację,
+  1280 px z panelem i formularzem ≤ 420 px, reset: ilustracja sukcesu + kroki + odliczanie, błąd walidacji);
+  dotychczasowe `forgot_password_test` (6) i `qr_entry_flow_test` przechodzą bez zmian.
+- **Zrzuty** (`zrzuty-etap-3/e36/`, 375×812 i 1280×900, 0 px przewijania w bok): lokalne API (świeża pusta baza;
+  poczta-atrapa, więc widać ostrzeżenie „Poczta w tym środowisku to atrapa"), „przed" zbudowane z `8c96dfb`, „po" z
+  drzewa roboczego: `e3-6-{przed,po}-logowanie-*`, `-rejestracja-*`, `-reset-*`, `-reset-wyslany-*`; stan błędu:
+  `e3-6-po-logowanie-blad-*` (puste pola → „Podaj e-mail i hasło." pod przyciskiem). Ładowanie — spinner w przycisku
+  bez zmian; offline — globalny pasek „Brak połączenia" + komunikat sieci pod przyciskiem (reset: test
+  `network error is explained`).
+- Poprawki po zrzutach: tło przełącznika (zlewało się z tłem strony), panel marki nie rozciąga się na całą wysokość.
+
+### Otwarte
+
+- Przycisk Google: ukryty do czasu wdrożenia logowania Google w aplikacji — do potwierdzenia przez właściciela.
+- Przegląd Codexa — razem z E3-4, E3-5 i siecią sklepów, po 2026-12-14.

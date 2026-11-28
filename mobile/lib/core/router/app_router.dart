@@ -143,13 +143,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/login',
-        builder: (_, s) => ZzPage(child: LoginScreen(redirect: s.uri.queryParameters['redirect'])),
+        // Szeroko: panel z ilustracją + formularz (E3-6).
+        builder: (_, s) => ZzPage(maxWidth: 1040, child: LoginScreen(redirect: s.uri.queryParameters['redirect'])),
       ),
       GoRoute(
         path: '/forgot-password',
         // E-mail wpisany na ekranie logowania (przekazany w pamięci, nie w adresie).
-        builder: (_, s) =>
-            ZzPage(child: ForgotPasswordScreen(initialEmail: s.extra is String ? s.extra as String : null)),
+        builder: (_, s) => ZzPage(
+          maxWidth: 1040,
+          child: ForgotPasswordScreen(initialEmail: s.extra is String ? s.extra as String : null),
+        ),
       ),
       GoRoute(
         path: '/change-password',

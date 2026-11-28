@@ -78,139 +78,77 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     final mailIsMock = ref.watch(publicConfigProvider).valueOrNull?.mailIsMock ?? false;
-    final muted = TextStyle(color: context.zz.textMuted, height: 1.45);
     final sentTo = _sentTo;
+    final busySpinner = SizedBox(
+      height: 22,
+      width: 22,
+      child: CircularProgressIndicator(strokeWidth: 2, color: context.zz.onBrand),
+    );
     return Scaffold(
       appBar: AppBar(title: const Text('Odzyskiwanie hasła')),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          if (sentTo != null) ...[
-            const SizedBox(height: 8),
-            Icon(Icons.mark_email_read_outlined, size: 56, color: context.zz.brandStrong),
-            const SizedBox(height: 12),
-            Text('Sprawdź skrzynkę', style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 8),
-            Text(
-              'Jeśli istnieje konto z adresem $sentTo, wysłaliśmy na nie link do zmiany hasła. '
-              'Link jest ważny 1 godzinę.',
-              style: muted,
-            ),
-            const SizedBox(height: 16),
-            if (mailIsMock) const _MockMailNotice(),
-            _InfoBox(
-              title: 'Co dalej?',
-              lines: const [
-                'Otwórz link z wiadomości — strona Dowózka.pl otworzy się w przeglądarce.',
-                'Ustaw nowe hasło, wróć do aplikacji i zaloguj się.',
-                'Nie widzisz wiadomości? Zajrzyj do folderu Spam lub Oferty.',
+      body: sentTo != null
+          ? ZzAuthLayout(
+              key: const ValueKey('forgot-sent'),
+              illustration: 'assets/svg/illustrations/state_success.svg',
+              title: 'Sprawdź skrzynkę',
+              subtitle:
+                  'Jeśli istnieje konto z adresem $sentTo, wysłaliśmy na nie link do zmiany hasła. '
+                  'Link jest ważny 1 godzinę.',
+              children: [
+                if (mailIsMock) const ZzMockMailNotice(),
+                const ZzInfoList(
+                  title: 'Co dalej?',
+                  lines: [
+                    'Otwórz link z wiadomości — strona Dowózka.pl otworzy się w przeglądarce.',
+                    'Ustaw nowe hasło, wróć do aplikacji i zaloguj się.',
+                    'Nie widzisz wiadomości? Zajrzyj do folderu Spam lub Oferty.',
+                  ],
+                ),
+                const SizedBox(height: ZzSpace.xl),
+                ElevatedButton(
+                  onPressed: () => context.canPop() ? context.pop() : context.go('/login'),
+                  child: const Text('Wróć do logowania'),
+                ),
+                const SizedBox(height: ZzSpace.sm),
+                OutlinedButton(
+                  onPressed: _busy || _cooldown > 0 ? null : _submit,
+                  child: Text(_cooldown > 0 ? 'Wyślij ponownie za $_cooldown s' : 'Wyślij ponownie'),
+                ),
+                if (_error != null) ZzFieldError(_error!),
+              ],
+            )
+          : ZzAuthLayout(
+              key: const ValueKey('forgot-form'),
+              title: 'Nie pamiętasz hasła?',
+              subtitle:
+                  'Podaj e-mail konta — wyślemy link do ustawienia nowego hasła. '
+                  'Link jest ważny 1 godzinę i działa jeden raz.',
+              children: [
+                TextField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
+                  autocorrect: false,
+                  decoration: const InputDecoration(labelText: 'E-mail'),
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _submit(),
+                ),
+                const SizedBox(height: ZzSpace.lg),
+                if (mailIsMock) const ZzMockMailNotice(),
+                ElevatedButton(
+                  onPressed: _busy ? null : _submit,
+                  child: _busy ? busySpinner : const Text('Wyślij link'),
+                ),
+                if (_error != null) ZzFieldError(_error!),
+                const SizedBox(height: ZzSpace.sm),
+                Center(
+                  child: TextButton(
+                    onPressed: () => context.canPop() ? context.pop() : context.go('/login'),
+                    child: const Text('Wróć do logowania'),
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 20),
-            OutlinedButton(
-              onPressed: _busy || _cooldown > 0 ? null : _submit,
-              child: Text(_cooldown > 0 ? 'Wyślij ponownie za $_cooldown s' : 'Wyślij ponownie'),
-            ),
-            if (_error != null) _ErrorText(_error!),
-            const SizedBox(height: 8),
-            Center(
-              child: TextButton(
-                onPressed: () => context.canPop() ? context.pop() : context.go('/login'),
-                child: const Text('Wróć do logowania'),
-              ),
-            ),
-          ] else ...[
-            const SizedBox(height: 8),
-            Text('Nie pamiętasz hasła?', style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 6),
-            Text(
-              'Podaj e-mail konta — wyślemy link do ustawienia nowego hasła. '
-              'Link jest ważny 1 godzinę i działa jeden raz.',
-              style: muted,
-            ),
-            const SizedBox(height: 24),
-            TextField(
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-              decoration: const InputDecoration(labelText: 'E-mail'),
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => _submit(),
-            ),
-            const SizedBox(height: 16),
-            if (mailIsMock) const _MockMailNotice(),
-            ElevatedButton(
-              onPressed: _busy ? null : _submit,
-              child: _busy
-                  ? SizedBox(
-                      height: 22,
-                      width: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: context.zz.onBrand),
-                    )
-                  : const Text('Wyślij link'),
-            ),
-            if (_error != null) _ErrorText(_error!),
-          ],
-        ],
-      ),
     );
   }
-}
-
-class _MockMailNotice extends StatelessWidget {
-  const _MockMailNotice();
-
-  @override
-  Widget build(BuildContext context) {
-    return const ZzNotice(
-      key: Key('mock-mail-notice'),
-      kind: ZzNoticeKind.warning,
-      title: 'Poczta w tym środowisku to atrapa',
-      message: 'Wiadomości nie są wysyłane, więc link nie dotrze. Skontaktuj się z obsługą Dowózka.pl.',
-      margin: EdgeInsets.only(bottom: 16),
-    );
-  }
-}
-
-class _InfoBox extends StatelessWidget {
-  final String title;
-  final List<String> lines;
-  const _InfoBox({required this.title, required this.lines});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        border: Border.all(color: context.zz.border),
-        borderRadius: BorderRadius.circular(ZzRadius.field),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
-          for (final l in lines)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text('•  $l', style: TextStyle(color: context.zz.textMuted, height: 1.4)),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ErrorText extends StatelessWidget {
-  final String text;
-  const _ErrorText(this.text);
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 12),
-    child: Semantics(
-      liveRegion: true,
-      child: Text(text, style: TextStyle(color: context.zz.danger)),
-    ),
-  );
 }

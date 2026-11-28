@@ -259,3 +259,212 @@ class ZzDeliveryCard extends StatelessWidget {
     );
   }
 }
+
+/// Kolejność statusów w osi czasu zamówienia (E3-5; przeniesione z ekranu śledzenia do core/ui).
+const orderStepFlow = ['Placed', 'Confirmed', 'Picking', 'ReadyForPickup', 'InDelivery', 'Delivered'];
+
+const orderStepLabels = {
+  'Placed': 'Złożone',
+  'Confirmed': 'Potwierdzone',
+  'Picking': 'Kompletowane',
+  'ReadyForPickup': 'Spakowane',
+  'InDelivery': 'W dostawie',
+  'Delivered': 'Dostarczone',
+};
+
+/// Ikona z zestawu marki dla każdego kroku osi statusów.
+const orderStepIcons = {
+  'Placed': 'orders',
+  'Confirmed': 'check',
+  'Picking': 'cart',
+  'ReadyForPickup': 'package',
+  'InDelivery': 'delivery',
+  'Delivered': 'check_circle',
+};
+
+/// Oś statusów zamówienia (ilustrowana ikonami kroków; aktywny „pulsuje”).
+class OrderTimeline extends StatelessWidget {
+  final String currentStatus;
+
+  /// Znaczniki czasu przejść (status → kiedy). Pokazywane przy zrobionych krokach.
+  final Map<String, DateTime> timestamps;
+
+  const OrderTimeline({super.key, required this.currentStatus, this.timestamps = const {}});
+
+  @override
+  Widget build(BuildContext context) {
+    // Delivered/Completed to stany końcowe — cała oś „zrobiona”, bez pulsu.
+    final terminal = currentStatus == 'Delivered' || currentStatus == 'Completed';
+    var currentIndex = orderStepFlow.indexOf(currentStatus);
+    if (currentStatus == 'Completed') currentIndex = orderStepFlow.length - 1;
+    // Zmiana statusu podczas odświeżania: kolory węzłów i łączników przechodzą płynnie (przy „ogranicz ruch" — od razu).
+    final duration = ZzMotion.of(context, ZzMotion.slow);
+    return Column(
+      children: List.generate(orderStepFlow.length, (i) {
+        final step = orderStepFlow[i];
+        final done = terminal ? i <= currentIndex : i < currentIndex;
+        final current = terminal ? false : i == currentIndex;
+        final reached = done || current;
+        final isLast = i == orderStepFlow.length - 1;
+
+        final fill = current ? context.zz.brandStrong : (done ? context.zz.success : context.zz.surface);
+        final border = current ? context.zz.brandStrong : (done ? context.zz.success : context.zz.border);
+        final iconColor = reached ? context.zz.onBrand : context.zz.textMuted;
+        final ts = timestamps[step];
+
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Column(
+                children: [
+                  _StatusNode(
+                    icon: orderStepIcons[step]!,
+                    fill: fill,
+                    border: border,
+                    iconColor: iconColor,
+                    pulse: current,
+                  ),
+                  if (!isLast)
+                    Expanded(
+                      child: AnimatedContainer(
+                        duration: duration,
+                        curve: ZzMotion.enter,
+                        width: 2,
+                        color: done ? context.zz.success : context.zz.border,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(width: 14),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 22, top: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AnimatedDefaultTextStyle(
+                      duration: duration,
+                      style: DefaultTextStyle.of(context).style.copyWith(
+                        fontWeight: reached ? FontWeight.w600 : FontWeight.w400,
+                        color: current ? context.zz.brandStrong : (done ? context.zz.text : context.zz.textMuted),
+                      ),
+                      child: Text(orderStepLabels[step]!),
+                    ),
+                    if (done && ts != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(shortTime(ts), style: TextStyle(color: context.zz.textMuted, fontSize: 12)),
+                      ),
+                    if (current)
+                      Padding(
+                        padding: EdgeInsets.only(top: 2),
+                        child: Text('W trakcie', style: TextStyle(color: context.zz.brandStrong, fontSize: 12)),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      }),
+    );
+  }
+}
+
+/// Węzeł osi statusów: kółko z ikoną kroku; aktywny „pulsuje”.
+class _StatusNode extends StatefulWidget {
+  final String icon;
+  final Color fill;
+  final Color border;
+  final Color iconColor;
+  final bool pulse;
+  const _StatusNode({
+    required this.icon,
+    required this.fill,
+    required this.border,
+    required this.iconColor,
+    required this.pulse,
+  });
+
+  @override
+  State<_StatusNode> createState() => _StatusNodeState();
+}
+
+class _StatusNodeState extends State<_StatusNode> with TickerProviderStateMixin {
+  AnimationController? _c;
+
+  // Zegar pulsu powstaje tylko, gdy węzeł jest bieżący i system nie ogranicza ruchu; przy „ogranicz ruch”
+  // nie ma zegara (a nie tylko ukryty efekt), więc nic nie pracuje w tle.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _StatusNode old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  void _sync() {
+    final want = widget.pulse && !ZzMotion.reduced(context);
+    if (want && _c == null) {
+      _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500))..repeat();
+    } else if (!want && _c != null) {
+      _c!.dispose();
+      _c = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _c?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const size = 30.0;
+    final circle = AnimatedContainer(
+      duration: ZzMotion.of(context, ZzMotion.slow),
+      curve: ZzMotion.enter,
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: widget.fill,
+        shape: BoxShape.circle,
+        border: Border.all(color: widget.border, width: 2),
+      ),
+      child: Center(child: ZzIcon(widget.icon, size: 16, color: widget.iconColor)),
+    );
+    // Pulsowanie to wskaźnik „trwa", nie przejście; przy „ogranicz ruch" węzeł jest statyczny.
+    if (_c == null) return SizedBox(width: size, height: size, child: circle);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          AnimatedBuilder(
+            animation: _c!,
+            builder: (_, _) {
+              final t = _c!.value;
+              return Container(
+                width: size + size * t,
+                height: size + size * t,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  // Pomarańcz marki (249,115,22) z zanikającą przezroczystością.
+                  color: Color.fromRGBO(249, 115, 22, (1 - t) * 0.30),
+                ),
+              );
+            },
+          ),
+          circle,
+        ],
+      ),
+    );
+  }
+}

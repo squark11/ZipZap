@@ -36,7 +36,7 @@ class MyOrdersScreen extends ConsumerWidget {
         data: (list) {
           if (list.isEmpty) {
             return EmptyView(
-              svgAsset: 'assets/svg/empty_box.svg',
+              svgAsset: 'assets/svg/illustrations/state_no_orders.svg',
               icon: Icons.receipt_long_outlined,
               title: 'Nie masz jeszcze zamówień',
               subtitle: 'Złożone zamówienia i ich status znajdziesz tutaj.',

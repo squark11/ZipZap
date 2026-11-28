@@ -8,9 +8,12 @@ import '../../core/navigation/last_store.dart';
 import '../../core/providers.dart';
 import '../../core/router/redirects.dart';
 import '../../core/theme/zz_theme.dart';
+import '../../core/ui/ui.dart';
 import '../../core/widgets/captcha_field.dart';
 import '../../core/widgets/zz_icon.dart';
 
+/// Logowanie i rejestracja klienta (E3-6): wspólny układ z ilustracją, przełącznik trybu na górze, błędy pod
+/// przyciskiem (czytnik ekranu je odczytuje). Pola i reguły walidacji — bez zmian.
 class LoginScreen extends ConsumerStatefulWidget {
   final String? redirect;
   const LoginScreen({super.key, this.redirect});
@@ -28,6 +31,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _busy = false;
   bool _obscure = true;
   String? _captchaToken;
+  String? _error;
 
   @override
   void dispose() {
@@ -38,28 +42,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _submit(bool captchaEnabled) async {
-    if (_email.text.trim().isEmpty || _password.text.isEmpty) {
-      _snack('Podaj e-mail i hasło.');
-      return;
-    }
-    if (_register && _fullName.text.trim().isEmpty) {
-      _snack('Podaj imię i nazwisko.');
-      return;
-    }
-    if (_register && _password.text.length < 6) {
-      _snack('Hasło musi mieć co najmniej 6 znaków.');
-      return;
-    }
-    if (_register && _password.text != _confirmPassword.text) {
-      _snack('Hasła nie są takie same.');
-      return;
-    }
+  /// Reguły jak przed E3-6 (kolejność i treść komunikatów).
+  String? _validate(bool captchaEnabled) {
+    if (_email.text.trim().isEmpty || _password.text.isEmpty) return 'Podaj e-mail i hasło.';
+    if (_register && _fullName.text.trim().isEmpty) return 'Podaj imię i nazwisko.';
+    if (_register && _password.text.length < 6) return 'Hasło musi mieć co najmniej 6 znaków.';
+    if (_register && _password.text != _confirmPassword.text) return 'Hasła nie są takie same.';
     if (_register && captchaEnabled && (_captchaToken == null || _captchaToken!.isEmpty)) {
-      _snack('Potwierdź, że nie jesteś robotem.');
+      return 'Potwierdź, że nie jesteś robotem.';
+    }
+    return null;
+  }
+
+  Future<void> _submit(bool captchaEnabled) async {
+    if (_busy) return;
+    final invalid = _validate(captchaEnabled);
+    if (invalid != null) {
+      setState(() => _error = invalid);
       return;
     }
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       final ctrl = ref.read(authControllerProvider.notifier);
       if (_register) {
@@ -73,102 +78,109 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         context.go(safeInternalRedirect(widget.redirect) ?? ref.read(lastStoreProvider)?.path ?? '/stores');
       }
     } on ApiException catch (e) {
-      _snack(e.message);
+      if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  void _snack(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  void _setMode(bool register) => setState(() {
+    _register = register;
+    _error = null;
+  });
 
   @override
   Widget build(BuildContext context) {
     final config = ref.watch(publicConfigProvider).valueOrNull;
     final captchaEnabled = config?.captchaEnabled ?? false;
+    final p = context.zz;
     return Scaffold(
       appBar: AppBar(title: Text(_register ? 'Rejestracja' : 'Logowanie')),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          const SizedBox(height: 8),
-          Text(_register ? 'Załóż konto' : 'Zaloguj się', style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 4),
-          Text('Konto potrzebne jest przy składaniu zamówienia.', style: TextStyle(color: context.zz.textMuted)),
-          const SizedBox(height: 24),
-          if (_register) ...[
+      body: AutofillGroup(
+        child: ZzAuthLayout(
+          title: _register ? 'Załóż konto' : 'Zaloguj się',
+          subtitle: 'Konto potrzebne jest przy składaniu zamówienia.',
+          compactArt: _register,
+          top: ZzModeSwitch(
+            labels: const ['Logowanie', 'Rejestracja'],
+            selected: _register ? 1 : 0,
+            onChanged: (i) => _setMode(i == 1),
+          ),
+          children: [
+            if (_register) ...[
+              TextField(
+                controller: _fullName,
+                autofillHints: const [AutofillHints.name],
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Imię i nazwisko'),
+                textInputAction: TextInputAction.next,
+              ),
+              const SizedBox(height: 14),
+            ],
             TextField(
-              controller: _fullName,
-              decoration: const InputDecoration(labelText: 'Imię i nazwisko'),
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: 'E-mail'),
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: 14),
-          ],
-          TextField(
-            controller: _email,
-            keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(labelText: 'E-mail'),
-            textInputAction: TextInputAction.next,
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _password,
-            obscureText: _obscure,
-            decoration: InputDecoration(
-              labelText: 'Hasło',
-              helperText: _register ? 'Min. 6 znaków' : null,
-              suffixIcon: IconButton(
-                tooltip: _obscure ? 'Pokaż hasło' : 'Ukryj hasło',
-                icon: ZzIcon(_obscure ? 'eye' : 'eye_off', size: 22, color: context.zz.textMuted),
-                onPressed: () => setState(() => _obscure = !_obscure),
-              ),
-            ),
-            onSubmitted: (_) => _submit(captchaEnabled),
-          ),
-          if (_register) ...[
-            const SizedBox(height: 14),
             TextField(
-              controller: _confirmPassword,
+              controller: _password,
               obscureText: _obscure,
-              decoration: const InputDecoration(labelText: 'Powtórz hasło'),
-              onSubmitted: (_) => _submit(captchaEnabled),
-            ),
-          ],
-          if (_register && captchaEnabled)
-            CaptchaField(siteKey: config?.captchaSiteKey, onToken: (t) => setState(() => _captchaToken = t)),
-          const SizedBox(height: 24),
-          ElevatedButton(
-            onPressed: _busy ? null : () => _submit(captchaEnabled),
-            child: _busy
-                ? SizedBox(
-                    height: 22,
-                    width: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: context.zz.onBrand),
-                  )
-                : Text(_register ? 'Zarejestruj się' : 'Zaloguj się'),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: AppConfig.googleSignInEnabled
-                ? null
-                : () => _snack('Logowanie Google będzie dostępne po konfiguracji.'),
-            icon: const Icon(Icons.g_mobiledata, size: 28),
-            label: const Text('Kontynuuj z Google'),
-          ),
-          const SizedBox(height: 12),
-          Center(
-            child: TextButton(
-              onPressed: () => setState(() => _register = !_register),
-              child: Text(_register ? 'Masz już konto? Zaloguj się' : 'Nie masz konta? Zarejestruj się'),
-            ),
-          ),
-          if (!_register)
-            Center(
-              child: TextButton(
-                onPressed: () => context.push('/forgot-password', extra: _email.text.trim()),
-                child: const Text('Nie pamiętasz hasła?'),
+              autofillHints: [_register ? AutofillHints.newPassword : AutofillHints.password],
+              decoration: InputDecoration(
+                labelText: 'Hasło',
+                helperText: _register ? 'Min. 6 znaków' : null,
+                suffixIcon: IconButton(
+                  tooltip: _obscure ? 'Pokaż hasło' : 'Ukryj hasło',
+                  icon: ZzIcon(_obscure ? 'eye' : 'eye_off', size: 22, color: p.textMuted),
+                  onPressed: () => setState(() => _obscure = !_obscure),
+                ),
               ),
+              textInputAction: _register ? TextInputAction.next : TextInputAction.done,
+              onSubmitted: _register ? null : (_) => _submit(captchaEnabled),
             ),
-        ],
+            if (_register) ...[
+              const SizedBox(height: 14),
+              TextField(
+                controller: _confirmPassword,
+                obscureText: _obscure,
+                autofillHints: const [AutofillHints.newPassword],
+                decoration: const InputDecoration(labelText: 'Powtórz hasło'),
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(captchaEnabled),
+              ),
+            ] else
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => context.push('/forgot-password', extra: _email.text.trim()),
+                  child: const Text('Nie pamiętasz hasła?'),
+                ),
+              ),
+            if (_register && captchaEnabled)
+              CaptchaField(siteKey: config?.captchaSiteKey, onToken: (t) => setState(() => _captchaToken = t)),
+            SizedBox(height: _register ? ZzSpace.xl : ZzSpace.sm),
+            ElevatedButton(
+              onPressed: _busy ? null : () => _submit(captchaEnabled),
+              child: _busy
+                  ? SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2, color: p.onBrand))
+                  : Text(_register ? 'Zarejestruj się' : 'Zaloguj się'),
+            ),
+            if (_error != null) ZzFieldError(_error!),
+            // Logowanie Google pokazujemy dopiero, gdy jest skonfigurowane — bez martwego przycisku.
+            if (AppConfig.googleSignInEnabled) ...[
+              const SizedBox(height: ZzSpace.md),
+              OutlinedButton.icon(
+                onPressed: null,
+                icon: const Icon(Icons.g_mobiledata, size: 28),
+                label: const Text('Kontynuuj z Google'),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
