@@ -1,7 +1,7 @@
 # Raport Etapu 3 — Redesign ekranów (Claude Code → ChatGPT Codex)
 
 Etap rozpoczęty 2026-11-24 po PASS Etapu 2 (Codex, `6ef4b1e`) i akceptacji właściciela. Raport rośnie z każdym
-zadaniem. Status wg Claude Code: **E3-1a, E3-2 i E3-3 gotowe do weryfikacji; E3-1b przywrócone na `main` 2026-11-27 po kopii bazy (patrz rozdział E3-1b)** — nie uznaję zadania ani etapu za zaliczone.
+zadaniem. Status wg Claude Code: **E3-1a, E3-2 i E3-3 gotowe do weryfikacji; E3-1b przywrócone na `main` 2026-11-27 po kopii bazy (patrz rozdział E3-1b); E3-4 i E3-5 zrobione lokalnie na gałęzi `siec-sklepow` (czekają na przegląd Codexa)** — nie uznaję zadania ani etapu za zaliczone.
 Nowej wersji aplikacji **nie wdrożono** (app.dowózka.pl to nadal stara wersja).
 
 ## E3-1a — Start (część aplikacji, bez zmian serwera)
@@ -412,3 +412,59 @@ ma kwadratowe znaki i zawijała teksty częściej niż telefon (fałszywe przekr
 - Przegląd Codexa: plan pkt 0 + kod E3-4 + kod sieci sklepów (serwer i panel) — po 2026-12-14.
 - Sprawdzenie na telefonie właściciela (klawiatura systemowa, autouzupełnianie adresu).
 - Zrzuty stanów błędów (5.9).
+
+## E3-5 — Zamówienia i śledzenie — LOKALNIE
+
+Baza: `9a26dae` (E3-4). Ryzyko wg planu: niskie. Zakres: oś statusu, karta terminu dostawy, animacja zmiany statusu.
+Jedna drobna zmiana serwera (tylko nowe pola w odpowiedzi, bez migracji), poza tym sama aplikacja.
+
+### Co zmieniono
+
+| Element | Przed | Po |
+|---|---|---|
+| Lista „Moje zamówienia" | „Nr 1305ebb1", data złożenia, kwota, status — wszystko jednym ciągiem | tytuł „Zamówienia"; sekcje **W toku** i **Wcześniejsze** (same zakończone → „Twoje zamówienia"); karta `ZzOrderCard`: sklep (w sieci — „Rapacz Market"), status, **„Dostawa: Dziś, 17:00–19:00"** (po dostawie „Dostarczono 28.11 12:09", anulowane — data złożenia), „2 produkty · 17,18 zł", plakietka „Testowe" |
+| Pusty stan | „Brak zamówień" | „Nie masz jeszcze zamówień" + przycisk **„Zacznij zakupy"** (→ Start) |
+| Błąd listy | tekst wyjątku (`e.toString()`) | komunikat z API albo „Nie udało się wczytać zamówień. Sprawdź połączenie…" + „Spróbuj ponownie" |
+| Powrót ze śledzenia | lista nieodświeżona | lista odświeżana po powrocie (status mógł się zmienić) |
+| Góra śledzenia | numer + pigułka statusu | karta `ZzDeliveryCard`: nagłówek statusu („Kompletujemy Twoje zakupy" / „Kierowca jest w drodze" / „Zakupy dostarczone" / „Zamówienie anulowane") z ikoną kroku, opis, **termin dostawy** jako główna informacja, runda zakupów; kolor wg tonu (w toku / dostarczone / anulowane) |
+| Zmiana statusu | skok bez przejścia | nagłówek przechodzi płynnie (zanik + przesunięcie 250 ms), węzły i łączniki osi zmieniają kolor płynnie; czytnik ekranu ogłasza nowy status (`liveRegion`); przy „ogranicz ruch" — od razu |
+| Odświeżanie | co 5 s także w tle; nieudane ciche odświeżenie niewidoczne | co 5 s tylko na pierwszym planie (`AppLifecycleListener`: w tle stop, po powrocie od razu odczyt); po nieudanym — dane zostają + dopisek „Nie udało się odświeżyć statusu — spróbujemy ponownie za chwilę"; po stanie końcowym koniec odpytywania |
+| Przycisk w pasku | zawsze „✕" → Start | z listy — strzałka wstecz; po złożeniu zamówienia (bez historii) — „✕" → Start |
+| Etykieta `ReadyForPickup` | „Gotowe do odbioru" (klient myśli, że ma odebrać sam) | **„Spakowane"** (pigułka i oś); nagłówek „Zakupy spakowane — czekają na kierowcę" |
+| Baner zamówienia testowego | nad osią; „…a dostawę widzisz poniżej" (po zmianie układu nieprawda) | pod osią, przy podsumowaniu; „…termin i postęp widzisz na tym ekranie"; w podsumowaniu „Wartość zamówienia" zamiast „Razem" |
+
+Serwer (`OrderingDtos.cs`, `OrderingService.cs`): `OrderDto` dostał opcjonalne `StoreName`; `GET /ordering/orders/mine`
+zwraca teraz okno dostawy (`deliveryDate/StartTime/EndTime` — wcześniej tylko pojedynczy odczyt) i nazwę sklepu,
+sloty i nazwy po jednym zapytaniu (bez N+1); `GET /ordering/orders/{id}` — też nazwę. `StoreId` zamówienia to
+witryna, więc w sieci klient widzi „Rapacz Market", **nigdy lokalizacji realizującej** (test to sprawdza). Stare
+aplikacje ignorują nowe pola; nowa aplikacja działa ze starym API (bez nazwy → „Zamówienie nr …", bez terminu na
+liście → data złożenia).
+
+Nowe w `core/ui`: `zz_orders.dart` (`ZzOrderCard`, `ZzDeliveryCard`, `OrderTone`, `orderWhenLabel`); teksty statusów
+w `features/orders/order_status_copy.dart` (bez obietnic spoza reguł pilotażu — np. nic o zwrotach przy anulowaniu).
+
+### Wyniki
+
+- `flutter analyze` — 0 uwag; `flutter test` — **194/194** (nowy `orders_screens_test.dart`: 18 testów — model,
+  sekcje i treść karty, jedna sekcja, pusty stan z przejściem, błąd bez tekstu wyjątku + ponowienie, dotknięcie →
+  śledzenie → wstecz → odświeżona lista, 360 × 600 przy 100 % i 130 %, karta statusu, zmiana statusu z przejściem i
+  `liveRegion`, „ogranicz ruch", dopisek po nieudanym odświeżeniu i jego zdjęcie, koniec odpytywania po dostawie,
+  anulowane, błąd pierwszego odczytu, tryb testowy, termin widoczny bez przewijania przy 360 × 600 / 130 %);
+  `order_timeline_test` i `brand_icons_test` — nowa etykieta „Spakowane".
+- `dotnet test` — **299/299** (w `StoreChainTests` lista klienta: nazwa witryny, termin, brak nazwy lokalizacji).
+- **Zrzuty na żywo** (`zrzuty-etap-3/e35/`, każdy 375×812 i 1280×900, 0 px przewijania w bok): lokalne API z tego
+  drzewa, świeża baza, `docs/rapacz/seed-rapacz.mjs`, `Pilot__PaymentMode=test`, 3 zamówienia złożone prawdziwym
+  checkoutem w przeglądarce, potem statusy ustawione w tej lokalnej bazie (w toku / dostarczone / anulowane).
+  „Przed" zbudowane z `9a26dae`, „po" z drzewa roboczego — to samo API (nowe pola są dodatkowe, stara wersja je
+  pomija). Pliki: `e3-5-{przed,po}-zamowienia-*`, `-sledzenie-w-toku-*`, `-sledzenie-dostarczone-*`,
+  `-sledzenie-anulowane-*`; stany (wersja „po"): `stan-pusty-*` (konto bez zamówień), `stan-blad-*` (żądanie listy
+  zablokowane w przeglądarce), `stan-offline-*` (przeglądarka offline → pasek „Brak połączenia z internetem" +
+  błąd z ponowieniem). Ładowanie — szkielet listy bez zmian (testy E2).
+- Poprawki po zrzutach (w tym commicie): ikona karty statusu wg kroku (było: zawsze skuter), baner testowy przeniesiony
+  i bez „poniżej", odstęp pod nagłówkami sekcji listy.
+
+### Otwarte
+
+- Przegląd Codexa (razem z E3-4 i siecią sklepów) — po 2026-12-14.
+- Zmiany statusu w panelu (przez sklep i kierowcę) przetestowane tu tylko ustawieniem statusu w lokalnej bazie;
+  pełny przebieg sklep → kierowca → klient na żywo przy próbie generalnej przed wdrożeniem.

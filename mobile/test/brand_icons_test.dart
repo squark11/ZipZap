@@ -39,7 +39,7 @@ void main() {
       'Placed': 'Złożone',
       'Confirmed': 'Potwierdzone',
       'Picking': 'Kompletowane',
-      'ReadyForPickup': 'Gotowe do odbioru',
+      'ReadyForPickup': 'Spakowane',
       'InDelivery': 'W dostawie',
       'Delivered': 'Dostarczone',
       'Completed': 'Zakończone',

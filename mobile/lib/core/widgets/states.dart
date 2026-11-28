@@ -123,6 +123,9 @@ class StatusPill extends StatelessWidget {
     );
   }
 
+  /// Etykieta statusu dla klienta (np. do opisu dla czytnika ekranu).
+  static String labelOf(String status) => _style(ZzPalette.light, status).$3;
+
   static (Color, Color, String, String) _style(ZzPalette p, String s) {
     switch (s) {
       case 'Placed':
@@ -132,7 +135,7 @@ class StatusPill extends StatelessWidget {
       case 'Picking':
         return (p.infoTint, p.info, 'Kompletowane', 'cart');
       case 'ReadyForPickup':
-        return (p.infoTint, p.info, 'Gotowe do odbioru', 'package');
+        return (p.infoTint, p.info, 'Spakowane', 'package');
       case 'InDelivery':
         return (p.brandTint, p.brandStrong, 'W dostawie', 'delivery');
       case 'Delivered':

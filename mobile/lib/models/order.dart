@@ -68,6 +68,23 @@ class Order {
   /// Runda zakupowa, do której przypisano zamówienie (null dla zamówień sprzed rund).
   final PurchasingRound? purchasingRound;
 
+  /// Nazwa sklepu (w sieci — nazwa sieci; lokalizacja realizująca nie trafia do klienta). Null ze starszego API.
+  final String? storeName;
+
+  /// Zamówienie w toku (nie dostarczone, nie zakończone, nie anulowane).
+  bool get isActive => !const {'Delivered', 'Completed', 'Cancelled'}.contains(status);
+
+  /// Łączna liczba sztuk.
+  int get itemCount => items.fold(0, (sum, it) => sum + it.quantity);
+
+  /// Kiedy zamówienie dostarczono (z historii statusów), null gdy jeszcze nie.
+  DateTime? get deliveredAtUtc {
+    for (final h in history.reversed) {
+      if (h.toStatus == 'Delivered') return h.changedAtUtc;
+    }
+    return null;
+  }
+
   /// Czytelne okno dostawy, np. „Dziś, 14:00–16:00" (null gdy brak danych).
   String? get deliveryWindowLabel {
     final st = deliveryStartTime, en = deliveryEndTime;
@@ -100,6 +117,7 @@ class Order {
     this.deliveryEndTime,
     this.paymentMode = 'online',
     this.purchasingRound,
+    this.storeName,
   });
 
   factory Order.fromJson(Map<String, dynamic> j) => Order(
@@ -126,5 +144,6 @@ class Order {
     purchasingRound: j['purchasingRound'] is Map<String, dynamic>
         ? PurchasingRound.fromJson(j['purchasingRound'] as Map<String, dynamic>)
         : null,
+    storeName: (j['storeName'] as String?)?.trim().isEmpty ?? true ? null : (j['storeName'] as String).trim(),
   );
 }

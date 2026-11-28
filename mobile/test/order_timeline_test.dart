@@ -12,7 +12,7 @@ Widget _host(Widget child) => MaterialApp(
 void main() {
   setUpAll(() async => initializeDateFormatting('pl_PL'));
 
-  const labels = ['Złożone', 'Potwierdzone', 'Kompletowane', 'Gotowe do odbioru', 'W dostawie', 'Dostarczone'];
+  const labels = ['Złożone', 'Potwierdzone', 'Kompletowane', 'Spakowane', 'W dostawie', 'Dostarczone'];
 
   testWidgets('timeline shows all steps + an icon per step (mid-flow)', (tester) async {
     await tester.pumpWidget(_host(const OrderTimeline(currentStatus: 'Picking')));

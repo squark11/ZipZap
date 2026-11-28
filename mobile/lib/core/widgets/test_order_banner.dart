@@ -22,7 +22,8 @@ class TestOrderBanner extends StatelessWidget {
       body = 'Możesz przeglądać ofertę, ale zamówienia składają na razie tylko osoby zaproszone do testów.';
     } else if (placed) {
       title = 'Zamówienie testowe — bez opłaty';
-      body = 'Nie pobieramy żadnej płatności. Zakupy robimy w najbliższej rundzie, a dostawę widzisz poniżej.';
+      body =
+          'Nie pobieramy żadnej płatności. Zamówienie realizujemy jak zwykłe — termin i postęp widzisz na tym ekranie.';
     } else {
       title = 'Zamówienie testowe — bez opłaty';
       body = 'To pilotaż dla zaproszonych testerów: nie pobieramy płatności. Towar kupi i dowiezie Dowózka.pl.';

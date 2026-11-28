@@ -424,7 +424,9 @@ public sealed class OrderingService
         // Dołącz okno dostawy (data + godziny slotu), by klient widział termin na śledzeniu.
         var slot = await _db.TimeSlots.AsNoTracking()
             .FirstOrDefaultAsync(s => s.Id == order.TimeSlotId, ct);
-        return OrderDto.From(order, slot, await _rounds.InfoAsync(order.PurchasingRoundId, ct));
+        var names = await StoreNamesAsync(new[] { order.StoreId }, ct);
+        return OrderDto.From(order, slot, await _rounds.InfoAsync(order.PurchasingRoundId, ct),
+            names.GetValueOrDefault(order.StoreId));
     }
 
     public async Task<IReadOnlyList<OrderDto>> ListMyOrdersAsync(CancellationToken ct)
@@ -434,7 +436,13 @@ public sealed class OrderingService
             .Include(o => o.Items).Include(o => o.History)
             .Where(o => o.CustomerId == customerId)
             .OrderByDescending(o => o.PlacedAtUtc).ToListAsync(ct);
-        return orders.Select(o => OrderDto.From(o)).ToList();
+        // Lista pokazuje termin dostawy i sklep (E3-5): sloty i nazwy jednym zapytaniem każde, bez N+1.
+        // StoreId to witryna — w sieci klient widzi nazwę sieci, lokalizacja realizująca zostaje ukryta.
+        var slotIds = orders.Select(o => o.TimeSlotId).Distinct().ToList();
+        var slots = await _db.TimeSlots.AsNoTracking().Where(s => slotIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, ct);
+        var names = await StoreNamesAsync(orders.Select(o => o.StoreId), ct);
+        return orders.Select(o => OrderDto.From(o, slots.GetValueOrDefault(o.TimeSlotId), null,
+            names.GetValueOrDefault(o.StoreId))).ToList();
     }
 
     // ---------------- Adresy klienta ----------------

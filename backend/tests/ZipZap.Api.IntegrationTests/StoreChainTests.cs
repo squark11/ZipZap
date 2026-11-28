@@ -215,7 +215,16 @@ public sealed class StoreChainTests
         body.Should().NotContainEquivalentOf("fulfillment").And.NotContain(c.LocB.ToString());
         var orderId = JsonDocument.Parse(body).RootElement.GetProperty("id").GetGuid();
         (await cc.GetStringAsync($"/api/ordering/orders/{orderId}")).Should().NotContainEquivalentOf("fulfillment");
-        (await cc.GetStringAsync("/api/ordering/orders/mine")).Should().NotContainEquivalentOf("fulfillment");
+        var mineJson = await cc.GetStringAsync("/api/ordering/orders/mine");
+        mineJson.Should().NotContainEquivalentOf("fulfillment").And.NotContain("Lok B").And.NotContain("Rabka IT", "lista klienta nie zdradza lokalizacji");
+        // E3-5: lista pokazuje nazwę witryny (sieci) i termin dostawy — bez osobnego odczytu każdego zamówienia.
+        var listed = JsonDocument.Parse(mineJson).RootElement.EnumerateArray().Single(o => o.GetProperty("id").GetGuid() == orderId);
+        // Nazwa witryny w modelu odczytu: z projekcji („Siec …") albo z zasiewu testu — obie to witryna, nie lokalizacja.
+        listed.GetProperty("storeName").GetString().Should().Match(n => n == "Rapacz Market IT" || n.StartsWith("Siec "));
+        listed.GetProperty("deliveryDate").ValueKind.Should().Be(JsonValueKind.String);
+        listed.GetProperty("deliveryStartTime").ValueKind.Should().Be(JsonValueKind.String);
+        var single = JsonDocument.Parse(await cc.GetStringAsync($"/api/ordering/orders/{orderId}")).RootElement;
+        single.GetProperty("storeName").GetString().Should().Be(listed.GetProperty("storeName").GetString());
 
         var empA = _f.Authed((await _f.CreateEmployeeAsync(c.AdminToken, c.LocA.ToString())).accessToken);
         var empB = _f.Authed((await _f.CreateEmployeeAsync(c.AdminToken, c.LocB.ToString())).accessToken);
