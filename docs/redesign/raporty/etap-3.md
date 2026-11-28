@@ -1,7 +1,7 @@
 # Raport Etapu 3 — Redesign ekranów (Claude Code → ChatGPT Codex)
 
 Etap rozpoczęty 2026-11-24 po PASS Etapu 2 (Codex, `6ef4b1e`) i akceptacji właściciela. Raport rośnie z każdym
-zadaniem. Status wg Claude Code: **E3-1a, E3-2 i E3-3 gotowe do weryfikacji; E3-1b przywrócone na `main` 2026-11-27 po kopii bazy (patrz rozdział E3-1b); E3-4…E3-9 zrobione lokalnie na gałęzi `siec-sklepow` (czekają na przegląd Codexa)** — nie uznaję zadania ani etapu za zaliczone.
+zadaniem. Status wg Claude Code: **E3-1a, E3-2 i E3-3 gotowe do weryfikacji; E3-1b przywrócone na `main` 2026-11-27 po kopii bazy (patrz rozdział E3-1b); E3-4…E3-10 zrobione lokalnie na gałęzi `siec-sklepow` (czekają na przegląd Codexa)** — nie uznaję zadania ani etapu za zaliczone.
 Nowej wersji aplikacji **nie wdrożono** (app.dowózka.pl to nadal stara wersja).
 
 ## E3-1a — Start (część aplikacji, bez zmian serwera)
@@ -628,3 +628,42 @@ Checkout (E3-4, czeka na przegląd Codexa): jedyne zmiany to komunikat o dokumen
 
 - Ekran ładowania z `index.html` (z E3-8) — nadal do upodobnienia przy planie PWA.
 - Przegląd Codexa — razem z E3-4…E3-8 i siecią sklepów, po 2026-12-14.
+
+## E3-10 — Zakładka Szukaj — LOKALNIE
+
+Baza: `a015342` (E3-9). Ryzyko wg planu: niskie. Zakres po decyzji F-7 (właściciel 2026-11-24: zakupy w jednym sklepie):
+**bez wyszukiwania produktów we wszystkich sklepach** — zakładka szuka sklepów po nazwie i miejscowości (od E2-6),
+produkty szuka się w ofercie sklepu (E3-2). Bez zmian serwera.
+
+### Co zmieniono
+
+| Element | Przed | Po |
+|---|---|---|
+| Pole wyszukiwania (`ZzSearchField`, też w sklepie) | kasowanie znak po znaku | przycisk **„Wyczyść"**, gdy w polu jest tekst; przy pustym polu bez zarezerwowanego miejsca (pełna podpowiedź) |
+| Lista | same karty | nagłówek „Sklepy w okolicy" / „Dowożą pod kod 34-721" (filtr kodu ze Startu) / **„Wyniki: 2 sklepy"** (odmiana: 1 sklep, 2–4 sklepy, 5+ sklepów, 12–14 sklepów) jako `liveRegion` — czytnik słyszy liczbę przy pisaniu; przewinięcie chowa klawiaturę; pociągnięcie odświeża |
+| Brak wyników | „Sprawdź pisownię…" | + gdy działa filtr kodu: wśród jakich sklepów szukamy; + **„Szukasz produktu? Otwórz sklep — ma własną wyszukiwarkę."** (F-7); przycisk „Wyczyść wyszukiwanie" |
+| Brak sklepów pod kod | „W Twojej okolicy nie ma…" | z kodem: „Pod kod … nie dowozi jeszcze żaden sklep. Kod zmienisz na Starcie." |
+| Błąd | `e.toString()` — przy 503 „Wystąpił błąd (503). Spróbuj ponownie." | `storesErrorText`: 5xx → „Serwer chwilowo nie odpowiada. Spróbuj ponownie za chwilę.", brak sieci → komunikat klienta API, inny wyjątek → ogólna podpowiedź; nigdy treść wyjątku |
+
+### Wyniki
+
+- `flutter analyze` — 0 uwag; `flutter test` — **265/265** (nowy `search_screen_test.dart`: 12 testów — odmiana liczby,
+  nagłówek i zawężanie bez polskich znaków z liczbą wyników (nagłówek dla czytnika), „Wyczyść" w polu, puste pole bez
+  przycisku, brak wyników z podpowiedzią i „Wyczyść wyszukiwanie", filtr kodu w nagłówku i podpowiedzi, brak sklepów pod
+  kod, błąd bez treści wyjątku, błąd z API, tekst błędu 5xx, przejście do sklepu, 360 × 600 przy 130 %);
+  test bezpośredniego wejścia na `/search` z E2-6 bez zmian.
+- **Zrzuty** (`zrzuty-etap-3/e310/`, Edge, wersja release, lokalna atrapa API z 3 sklepami; 0 px przewijania w bok):
+  „przed" z `a015342`, „po" z drzewa: `e3-10-{przed,po}-wszystkie-*`, `-wyniki-*` („rab"), `-brak-wynikow-*` („mleko"),
+  `-blad-sieci-*` (503); „po" także 1280×800 i ciemny 375×812.
+- Poprawki po zrzutach: ucięta podpowiedź pustego pola (miejsce na niewidoczny przycisk), numer błędu 503 w komunikacie.
+
+### Otwarte
+
+- Przegląd Codexa — razem z E3-4…E3-9 i siecią sklepów, po 2026-12-14.
+
+## Etap 3 — stan na 2026-11-28
+
+Wszystkie zadania planu (E3-1…E3-10) zrobione: E3-1a, E3-2, E3-3 i E3-1b na `main` (E3-1b wdrożone); E3-4…E3-10 lokalnie
+na gałęzi `siec-sklepow` (niewypchniętej), razem z siecią sklepów. Nowej wersji aplikacji **nie wdrożono**. Przed
+wdrożeniem: przegląd Codexa (E3-4 sekcja 0 + kod, E3-5…E3-10, sieć sklepów — po 2026-12-14), test na telefonie
+właściciela, próba pełnego obiegu sklep → kierowca → klient, kopia bazy produkcyjnej i zgoda właściciela.

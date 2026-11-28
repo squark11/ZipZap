@@ -108,25 +108,46 @@ class ZzSearchField extends StatelessWidget {
       borderRadius: BorderRadius.circular(ZzRadius.pill),
       borderSide: BorderSide(color: p.border, width: 1.5),
     );
-    final field = TextField(
-      controller: controller,
-      onChanged: onChanged,
-      autofocus: autofocus,
-      readOnly: onTap != null,
-      onTap: onTap,
-      canRequestFocus: onTap == null,
-      textInputAction: TextInputAction.search,
-      decoration: InputDecoration(
-        hintText: hint,
-        prefixIcon: Icon(Icons.search, color: p.textMuted),
-        filled: true,
-        fillColor: p.card,
-        border: pill,
-        enabledBorder: pill,
-        focusedBorder: pill.copyWith(borderSide: BorderSide(color: p.brandStrong, width: 1.5)),
-        contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 18),
-      ),
-    );
+    // Przycisk „Wyczyść" (E3-10), gdy w polu jest tekst — jednym dotknięciem zamiast kasowania znak po znaku.
+    // Przy pustym polu bez przycisku (i bez zarezerwowanego miejsca — podpowiedź się nie ucina).
+    Widget buildField(TextEditingValue? v) {
+      final c = controller;
+      final clear = (c == null || onTap != null || v == null || v.text.isEmpty)
+          ? null
+          : IconButton(
+              icon: Icon(Icons.close, color: p.textMuted),
+              tooltip: 'Wyczyść',
+              onPressed: () {
+                c.clear();
+                onChanged?.call('');
+              },
+            );
+      return TextField(
+        controller: controller,
+        onChanged: onChanged,
+        autofocus: autofocus,
+        readOnly: onTap != null,
+        onTap: onTap,
+        canRequestFocus: onTap == null,
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          hintText: hint,
+          prefixIcon: Icon(Icons.search, color: p.textMuted),
+          suffixIcon: clear,
+          filled: true,
+          fillColor: p.card,
+          border: pill,
+          enabledBorder: pill,
+          focusedBorder: pill.copyWith(borderSide: BorderSide(color: p.brandStrong, width: 1.5)),
+          contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 18),
+        ),
+      );
+    }
+
+    final c = controller;
+    final field = (c == null || onTap != null)
+        ? buildField(null)
+        : ValueListenableBuilder<TextEditingValue>(valueListenable: c, builder: (_, v, _) => buildField(v));
     if (onTap == null) return field;
     return Semantics(button: true, label: hint, excludeSemantics: true, onTap: onTap, child: field);
   }
