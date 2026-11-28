@@ -19,6 +19,7 @@ import '../../models/purchasing_round.dart';
 import '../../models/store_legal.dart';
 import '../cart/cart_controller.dart';
 import '../home/home_providers.dart';
+import '../orders/order_track_screen.dart';
 
 /// Klucz odczytu opcji dostawy: sklep (witryna) + kod pocztowy + opcjonalne położenie klienta.
 typedef DeliveryKey = ({String storeId, String postal, double? lat, double? lng});
@@ -267,7 +268,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           );
       ref.read(cartControllerProvider.notifier).clearAfterCheckout();
       // Tryb decyduje zamówienie z serwera (nie lokalna konfiguracja): zamówienie testowe NIGDY nie trafia na płatność.
-      if (mounted) context.go(order.isTestOrder ? '/orders/${order.id}' : '/pay/${order.id}');
+      if (mounted) {
+        if (order.isTestOrder) {
+          context.go('/orders/${order.id}', extra: orderJustPlaced);
+        } else {
+          context.go('/pay/${order.id}');
+        }
+      }
     } on ApiException catch (e) {
       final status = e.statusCode;
       if (status == null || status >= 500) {
@@ -884,7 +891,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     var ok = false;
     if (uri != null) ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nie udało się otworzyć dokumentu.')));
+      showZzMessage(context, 'Nie udało się otworzyć dokumentu.', kind: ZzMessageKind.error);
     }
   }
 

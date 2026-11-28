@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/providers.dart';
 import '../../core/theme/zz_theme.dart';
+import '../../core/ui/ui.dart';
 import '../../core/util/format.dart';
 import '../../core/widgets/states.dart';
 import '../../models/payment.dart';
@@ -73,8 +74,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     final uri = Uri.parse(url);
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Nie udało się otworzyć strony płatności.')));
+      showZzMessage(context, 'Nie udało się otworzyć strony płatności.', kind: ZzMessageKind.error);
     }
   }
 
@@ -164,7 +164,10 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          SvgPicture.asset(success ? 'assets/svg/success.svg' : 'assets/svg/error.svg', height: 128),
+          if (success)
+            const ZzSuccessMark(size: 112, semanticsLabel: 'Płatność potwierdzona')
+          else
+            SvgPicture.asset('assets/svg/error.svg', height: 128),
           const SizedBox(height: 16),
           Text(
             success ? 'Płatność potwierdzona' : 'Płatność nieudana',

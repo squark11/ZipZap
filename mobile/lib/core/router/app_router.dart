@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -29,6 +30,7 @@ import '../../features/onboarding/onboarding_state.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/search/search_screen.dart';
 import '../../features/dev/ui_gallery_screen.dart';
+import '../theme/zz_theme.dart';
 import '../ui/zz_layout.dart';
 
 bool _needsAuth(String loc) =>
@@ -45,6 +47,19 @@ const sourceParam = 'src';
 String? _storeRefOf(String path) {
   final m = RegExp(r'^/(?:s|stores)/([^/]+)$').firstMatch(path);
   return m == null ? null : Uri.decodeComponent(m.group(1)!);
+}
+
+/// Zmiana zakładki (E3-9, spec. ruchu): przenikanie 120 ms, bez przesuwania całych ekranów; „ogranicz ruch" — od razu.
+Page<void> _tabPage(BuildContext context, GoRouterState state, Widget child) {
+  final d = ZzMotion.of(context, ZzMotion.fast);
+  if (d == Duration.zero) return NoTransitionPage(key: state.pageKey, child: child);
+  return CustomTransitionPage(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: d,
+    reverseTransitionDuration: d,
+    transitionsBuilder: (_, anim, _, child) => FadeTransition(opacity: anim, child: child),
+  );
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -124,11 +139,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       ShellRoute(
         builder: (context, state, child) => MainScaffold(child: child),
         routes: [
-          GoRoute(path: '/stores', builder: (_, _) => const HomeScreen()),
-          GoRoute(path: '/search', builder: (_, _) => const SearchScreen()),
-          GoRoute(path: '/cart', builder: (_, _) => const CartScreen()),
-          GoRoute(path: '/orders', builder: (_, _) => const MyOrdersScreen()),
-          GoRoute(path: '/account', builder: (_, _) => const AccountScreen()),
+          GoRoute(path: '/stores', pageBuilder: (c, s) => _tabPage(c, s, const HomeScreen())),
+          GoRoute(path: '/search', pageBuilder: (c, s) => _tabPage(c, s, const SearchScreen())),
+          GoRoute(path: '/cart', pageBuilder: (c, s) => _tabPage(c, s, const CartScreen())),
+          GoRoute(path: '/orders', pageBuilder: (c, s) => _tabPage(c, s, const MyOrdersScreen())),
+          GoRoute(path: '/account', pageBuilder: (c, s) => _tabPage(c, s, const AccountScreen())),
         ],
       ),
 
@@ -152,7 +167,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/orders/:id',
-        builder: (_, s) => ZzPage(child: OrderTrackScreen(orderId: s.pathParameters['id']!)),
+        // `extra: orderJustPlaced` — prosto po złożeniu zamówienia (znak sukcesu); odświeżenie strony go nie powtarza.
+        builder: (_, s) => ZzPage(
+          child: OrderTrackScreen(orderId: s.pathParameters['id']!, justPlaced: s.extra == orderJustPlaced),
+        ),
       ),
       GoRoute(
         path: '/notifications',

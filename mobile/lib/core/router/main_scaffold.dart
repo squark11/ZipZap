@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/cart/cart_controller.dart';
 import '../theme/zz_theme.dart';
+import '../ui/zz_feedback.dart';
 import '../ui/zz_layout.dart';
 import '../widgets/zz_icon.dart';
 import '../widgets/zz_logo.dart';
@@ -47,12 +48,14 @@ class MainScaffold extends ConsumerWidget {
     Widget icon(_Tab t, {required bool selected}) {
       final glyph = ZzIcon(t.icon, color: selected ? context.zz.brandStrong : context.zz.textMuted);
       if (t.path != '/cart') return glyph;
-      return Badge(
-        isLabelVisible: cartCount > 0,
-        backgroundColor: ZzColors.accent,
-        textColor: ZzColors.onAccent,
-        label: Text('$cartCount'),
-        child: glyph,
+      if (cartCount <= 0) return glyph;
+      // Plakietka (cała, nie sama cyfra) podskakuje po dodaniu produktu (E3-9).
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          glyph,
+          Positioned(right: -10, top: -6, child: ZzCartBadge(count: cartCount)),
+        ],
       );
     }
 

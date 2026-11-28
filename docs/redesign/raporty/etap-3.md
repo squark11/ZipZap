@@ -1,7 +1,7 @@
 # Raport Etapu 3 — Redesign ekranów (Claude Code → ChatGPT Codex)
 
 Etap rozpoczęty 2026-11-24 po PASS Etapu 2 (Codex, `6ef4b1e`) i akceptacji właściciela. Raport rośnie z każdym
-zadaniem. Status wg Claude Code: **E3-1a, E3-2 i E3-3 gotowe do weryfikacji; E3-1b przywrócone na `main` 2026-11-27 po kopii bazy (patrz rozdział E3-1b); E3-4, E3-5, E3-6, E3-7 i E3-8 zrobione lokalnie na gałęzi `siec-sklepow` (czekają na przegląd Codexa)** — nie uznaję zadania ani etapu za zaliczone.
+zadaniem. Status wg Claude Code: **E3-1a, E3-2 i E3-3 gotowe do weryfikacji; E3-1b przywrócone na `main` 2026-11-27 po kopii bazy (patrz rozdział E3-1b); E3-4…E3-9 zrobione lokalnie na gałęzi `siec-sklepow` (czekają na przegląd Codexa)** — nie uznaję zadania ani etapu za zaliczone.
 Nowej wersji aplikacji **nie wdrożono** (app.dowózka.pl to nadal stara wersja).
 
 ## E3-1a — Start (część aplikacji, bez zmian serwera)
@@ -590,3 +590,41 @@ Teksty plansz bez obietnic, których sklep nie składa (bez godzin, cen i czasó
 - Ekran ładowania z `index.html` (przed startem Fluttera) wygląda inaczej niż splash (sam napis, inne położenie) —
   przejście jest widoczne przy wolnym łączu. Można go upodobnić (maskotka + logo w HTML) przy E3-9 lub planie PWA.
 - Przegląd Codexa — razem z E3-4…E3-7 i siecią sklepów, po 2026-12-14.
+
+## E3-9 — Komunikaty i mikrointerakcje — LOKALNIE
+
+Baza: `d4fcba3` (E3-8). Ryzyko wg planu: niskie. Kryterium: wszystko wyłączane przy „ogranicz ruch". Bez zmian serwera,
+bez nowych bibliotek (F-4); czasy ze spec. ruchu (`design-system.md` §6).
+
+### Co zmieniono
+
+| Element | Przed | Po |
+|---|---|---|
+| Krótkie komunikaty | 7 miejsc budowało własny `SnackBar` (sam tekst, kolejka kilku pasków, ten sam czas dla błędu i sukcesu) | `showZzMessage` / `zzMessageOn` w `core/ui/zz_feedback.dart`: ikona rodzaju (informacja / sukces / błąd), nowy komunikat zastępuje poprzedni, błąd 6 s, reszta 4 s. Użyte w: adresy (błąd akcji), zmiana hasła i zgłoszenie uwagi (sukces), checkout (dokument), start (lokalizacja), płatność (strona bramki). Test pilnuje, że w `lib/features` nie ma już `SnackBar(` |
+| Plakietka koszyka | dwie różne: żółta `Badge` w nawigacji, turkusowa w pasku sklepu; bez ruchu | jedna `ZzCartBadge` (akcent w obu motywach, „w koszyku: N" dla czytnika) w nawigacji dolnej, bocznej i w pasku sklepu; **podskok 1 → 1,2 → 1 (200 + 250 ms)** po dodaniu produktu (`ZzBump`), bez podskoku przy usuwaniu |
+| Licznik `− n +` | cyfra z przenikaniem | **cyfra przesuwa się**: więcej — nowa od dołu, mniej — od góry (120 ms), stara wyjeżdża w przeciwną stronę |
+| Zmiana zakładki | natychmiastowa podmiana | **przenikanie 120 ms** (`CustomTransitionPage`), bez przesuwania całych ekranów |
+| Zamówienie przyjęte | — (płatność: statyczna grafika `success.svg`) | `ZzSuccessMark`: koło skaluje się (120 ms), potem „✓" rysuje się kreską (130 ms); na **płatności potwierdzonej** i na **śledzeniu prosto po złożeniu zamówienia testowego** (nad kartą statusu „Dziękujemy za zamówienie"; znacznik w pamięci przejścia — odświeżenie strony ani wejście z listy go nie powtarza). Kolor znaku zależny od motywu (kontrast na jasnym i ciemnym kole) |
+
+„Ogranicz ruch": podskok, przesunięcie cyfry, przenikanie zakładek i znak sukcesu — od razu stan końcowy (testy).
+Checkout (E3-4, czeka na przegląd Codexa): jedyne zmiany to komunikat o dokumencie i znacznik przejścia na śledzenie —
+żądania sieciowe bez zmian.
+
+### Wyniki
+
+- `flutter analyze` — 0 uwag; `flutter test` — **253/253** (nowy `microinteractions_test.dart`: 14 testów — komunikat:
+  ikona, zastępowanie, czasy 4/6 s, brak `SnackBar(` w ekranach; podskok 1,2 przy 200 ms i powrót przy 450 ms, brak przy
+  spadku i „ogranicz ruch"; plakietka (akcent, etykieta); cyfra od dołu/od góry, „ogranicz ruch"; znak sukcesu 250 ms,
+  „ogranicz ruch"; śledzenie po złożeniu ze znakiem nad kartą i bez znaku przy zwykłym otwarciu; przenikanie zakładek —
+  przez 60 ms oba ekrany, po 140 ms tylko nowy; „ogranicz ruch" — natychmiast).
+- **Zrzuty** (`zrzuty-etap-3/e39/`, Edge, wersja release, lokalna atrapa API — sklep z 3 produktami, koszyk w pamięci,
+  sztuczne tokeny; 0 px przewijania w bok): `e3-9-koszyk-1-dodano-*`, `-koszyk-2-w-trakcie-*` (≈ 90 ms po „+":
+  powiększona plakietka, cyfra w ruchu), `-koszyk-3-po-*` (375×812, 1280×800, ciemny), `-komunikat-sukces-*` („Hasło
+  zmienione." z ikoną), `-platnosc-potwierdzona-*` (jasny i ciemny).
+- Poprawki po zrzutach: dwie różne plakietki koszyka → jedna; powtórzony nagłówek „Zamówienie przyjęte" nad kartą o tej
+  samej treści → „Dziękujemy za zamówienie".
+
+### Otwarte
+
+- Ekran ładowania z `index.html` (z E3-8) — nadal do upodobnienia przy planie PWA.
+- Przegląd Codexa — razem z E3-4…E3-8 i siecią sklepów, po 2026-12-14.

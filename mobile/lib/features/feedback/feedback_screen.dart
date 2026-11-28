@@ -63,7 +63,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
             captchaToken: _captchaToken,
           );
       if (!mounted) return;
-      _snack('Dziękujemy! Uwaga została wysłana.');
+      showZzMessage(context, 'Dziękujemy! Uwaga została wysłana.', kind: ZzMessageKind.success);
       context.pop();
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -71,8 +71,6 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
       if (mounted) setState(() => _sending = false);
     }
   }
-
-  void _snack(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
   @override
   Widget build(BuildContext context) {

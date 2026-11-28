@@ -30,8 +30,6 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     super.dispose();
   }
 
-  void _snack(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
-
   Future<void> _submit() async {
     if (_busy) return;
     String? invalid;
@@ -53,7 +51,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     try {
       await ref.read(authRepositoryProvider).changePassword(_current.text, _next.text);
       if (mounted) {
-        _snack('Hasło zmienione.');
+        showZzMessage(context, 'Hasło zmienione.', kind: ZzMessageKind.success);
         context.pop();
       }
     } on ApiException catch (e) {

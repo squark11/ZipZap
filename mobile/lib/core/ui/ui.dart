@@ -7,6 +7,7 @@ export 'zz_basics.dart';
 export 'zz_cart.dart';
 export 'zz_cart_bar.dart';
 export 'zz_checkout.dart';
+export 'zz_feedback.dart';
 export 'zz_layout.dart';
 export 'zz_orders.dart';
 export 'zz_place_header.dart';

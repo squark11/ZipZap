@@ -127,7 +127,7 @@ class AddressesScreen extends ConsumerWidget {
       await action();
       ref.invalidate(addressesProvider);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(_apiText(e, fallback))));
+      zzMessageOn(messenger, _apiText(e, fallback), kind: ZzMessageKind.error);
     }
   }
 }

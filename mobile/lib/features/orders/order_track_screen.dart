@@ -14,12 +14,23 @@ import '../../core/widgets/test_order_banner.dart';
 import '../../models/order.dart';
 import 'order_status_copy.dart';
 
+/// Znacznik `extra` przejścia na śledzenie prosto po złożeniu zamówienia (tylko w pamięci, nie w adresie).
+const orderJustPlaced = 'order-just-placed';
+
 class OrderTrackScreen extends ConsumerStatefulWidget {
   final String orderId;
 
   /// Odstęp odświeżania statusu (testy skracają).
   final Duration pollEvery;
-  const OrderTrackScreen({super.key, required this.orderId, this.pollEvery = const Duration(seconds: 5)});
+
+  /// Prosto po złożeniu zamówienia: znak sukcesu i „Zamówienie przyjęte" nad kartą statusu (E3-9).
+  final bool justPlaced;
+  const OrderTrackScreen({
+    super.key,
+    required this.orderId,
+    this.pollEvery = const Duration(seconds: 5),
+    this.justPlaced = false,
+  });
 
   @override
   ConsumerState<OrderTrackScreen> createState() => _OrderTrackScreenState();
@@ -140,6 +151,21 @@ class _OrderTrackScreenState extends ConsumerState<OrderTrackScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(ZzSpace.screen, ZzSpace.sm, ZzSpace.screen, ZzSpace.xxl),
         children: [
+          if (widget.justPlaced && !cancelled) ...[
+            const SizedBox(height: ZzSpace.sm),
+            const Center(child: ZzSuccessMark(size: 72, semanticsLabel: 'Zamówienie złożone')),
+            const SizedBox(height: ZzSpace.sm),
+            Semantics(
+              header: true,
+              child: Text(
+                // Karta poniżej mówi już „Zamówienie przyjęte" — tu podziękowanie, bez powtórzenia.
+                'Dziękujemy za zamówienie',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(color: p.heading, fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(height: ZzSpace.lg),
+          ],
           ZzDeliveryCard(
             statusKey: o.status,
             headline: copy.headline,

@@ -188,8 +188,10 @@ class _PlaceHeader extends ConsumerWidget {
       final loc = await _locationService.current();
       if (loc == null) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Nie udało się ustalić lokalizacji. Sprawdź zgodę na lokalizację.')),
+          showZzMessage(
+            context,
+            'Nie udało się ustalić lokalizacji. Sprawdź zgodę na lokalizację.',
+            kind: ZzMessageKind.error,
           );
         }
         return;

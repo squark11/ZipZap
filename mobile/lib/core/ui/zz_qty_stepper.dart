@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/zz_theme.dart';
 
 /// Licznik ilości `− n +` (pigułka na tle marki jasnej). Pola dotyku 48 × 48 px, etykiety dla czytnika ekranu,
-/// cyfra zmienia się z krótkim przenikaniem (wyłączonym przy „ogranicz ruch").
+/// cyfra przesuwa się w górę (więcej) albo w dół (mniej) w 120 ms (E3-9; bez animacji przy „ogranicz ruch").
 class ZzQtyStepper extends StatelessWidget {
   final int quantity;
   final VoidCallback? onMinus;
@@ -48,8 +48,8 @@ class ZzQtyStepper extends StatelessWidget {
     Widget value() {
       final text = ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 24),
-        child: AnimatedSwitcher(
-          duration: ZzMotion.of(context, ZzMotion.fast),
+        child: _RollingValue(
+          quantity: quantity,
           child: Text(
             valueText ?? '$quantity',
             key: ValueKey(valueText ?? quantity),
@@ -83,6 +83,47 @@ class ZzQtyStepper extends StatelessWidget {
           value(),
           btn(Icons.add, onPlus, 'Więcej: $itemLabel'),
         ],
+      ),
+    );
+  }
+}
+
+/// Cyfra licznika: nowa wjeżdża od dołu przy zwiększeniu, od góry przy zmniejszeniu; stara wyjeżdża w przeciwną stronę.
+class _RollingValue extends StatefulWidget {
+  final int quantity;
+  final Widget child; // z kluczem zależnym od wartości
+  const _RollingValue({required this.quantity, required this.child});
+
+  @override
+  State<_RollingValue> createState() => _RollingValueState();
+}
+
+class _RollingValueState extends State<_RollingValue> {
+  bool _up = true;
+
+  @override
+  void didUpdateWidget(_RollingValue old) {
+    super.didUpdateWidget(old);
+    if (widget.quantity != old.quantity) _up = widget.quantity > old.quantity;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = widget.child.key;
+    return ClipRect(
+      child: AnimatedSwitcher(
+        duration: ZzMotion.of(context, ZzMotion.fast),
+        switchInCurve: ZzMotion.enter,
+        switchOutCurve: ZzMotion.exit,
+        transitionBuilder: (child, anim) {
+          final incoming = child.key == current;
+          final dy = _up ? 0.7 : -0.7;
+          return SlideTransition(
+            position: Tween(begin: Offset(0, incoming ? dy : -dy), end: Offset.zero).animate(anim),
+            child: FadeTransition(opacity: anim, child: child),
+          );
+        },
+        child: widget.child,
       ),
     );
   }

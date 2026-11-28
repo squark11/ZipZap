@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../theme/zz_theme.dart';
+import '../ui/zz_feedback.dart';
 import '../../features/cart/cart_controller.dart';
 
 /// Ikona koszyka z licznikiem pozycji (dla AppBar).
@@ -20,21 +20,7 @@ class CartButton extends ConsumerWidget {
           onPressed: () => context.push('/cart'),
           tooltip: 'Koszyk',
         ),
-        if (count > 0)
-          Positioned(
-            right: 6,
-            top: 8,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-              decoration: BoxDecoration(color: context.zz.brandStrong, borderRadius: BorderRadius.circular(10)),
-              constraints: const BoxConstraints(minWidth: 16),
-              child: Text(
-                '$count',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: context.zz.onBrand, fontSize: 11, fontWeight: FontWeight.w700),
-              ),
-            ),
-          ),
+        if (count > 0) Positioned(right: 6, top: 8, child: ZzCartBadge(count: count)),
       ],
     );
   }
