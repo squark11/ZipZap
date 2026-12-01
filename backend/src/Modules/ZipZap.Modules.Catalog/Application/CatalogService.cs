@@ -791,11 +791,14 @@ public sealed class CatalogService
 
     private const string LocationCatalogMessage = "Oferta jest wspólna dla sieci — edytuj ją w witrynie sieci.";
 
-    /// <summary>Admin / pracownik sklepu albo właściciel sieci (zarządza witryną-rodzicem lokalizacji).</summary>
+    /// <summary>
+    /// Admin / ADMINISTRATOR sklepu albo właściciel sieci (administruje witryną-rodzicem lokalizacji). Pracownik sklepu
+    /// nie zmienia oferty, profilu, kategorii ani kodów QR.
+    /// </summary>
     private async Task<Result> EnsureCanManageStoreAsync(Guid storeId, CancellationToken ct)
     {
-        if (_currentUser.ManagesStore(storeId)) return Result.Success();
-        return _currentUser.IsAuthenticated && await GetParentStoreIdAsync(storeId, ct) is Guid parent && _currentUser.ManagesStore(parent)
+        if (_currentUser.AdministersStore(storeId)) return Result.Success();
+        return _currentUser.IsAuthenticated && await GetParentStoreIdAsync(storeId, ct) is Guid parent && _currentUser.AdministersStore(parent)
             ? Result.Success()
             : Result.Failure(Error.Forbidden("Brak uprawnień do zarządzania tym sklepem."));
     }

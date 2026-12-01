@@ -39,6 +39,12 @@ public sealed class JwtTokenService : ITokenService
             // mógłby zarządzać sklepem A).
             if (role.Role == Role.StoreEmployee)
                 claims.Add(new Claim("store_id", storeId.ToString()));
+            else if (role.Role == Role.StoreAdmin)
+            {
+                // Administrator sklepu obsługuje sklep jak pracownik (store_id) i dodatkowo nim zarządza (store_admin_id).
+                claims.Add(new Claim("store_id", storeId.ToString()));
+                claims.Add(new Claim("store_admin_id", storeId.ToString()));
+            }
             else if (role.Role == Role.Driver)
                 claims.Add(new Claim("driver_store_id", storeId.ToString()));
         }

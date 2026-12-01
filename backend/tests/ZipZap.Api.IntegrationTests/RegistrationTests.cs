@@ -29,7 +29,7 @@ public sealed class RegistrationTests
         resp.EnsureSuccessStatusCode();
         var auth = (await resp.Content.ReadFromJsonAsync<AuthDto>())!;
 
-        auth.user.roles.Should().Contain("StoreEmployee");
+        auth.user.roles.Should().Contain("StoreAdmin", "właściciel zakładający sklep jest jego administratorem");
         auth.user.storeIds.Should().NotBeEmpty();
 
         // Token zawiera store_id → właściciel od razu zarządza swoim sklepem.

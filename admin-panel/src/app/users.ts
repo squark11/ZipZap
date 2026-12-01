@@ -72,7 +72,8 @@ interface AdminUser {
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <select [(ngModel)]="newRole">
             <option value="Admin">Administrator serwisu</option>
-            <option value="StoreEmployee">Zarządca sklepu</option>
+            <option value="StoreAdmin">Administrator sklepu</option>
+            <option value="StoreEmployee">Pracownik sklepu</option>
             <option value="Driver">Dostawca</option>
             <option value="Customer">Klient</option>
             <option value="Tester">Tester pilotażu (zamówienia testowe bez opłaty)</option>
@@ -112,7 +113,7 @@ export class UsersComponent implements OnInit {
   busy = false;
   error = '';
   selected: AdminUser | null = null;
-  newRole = 'StoreEmployee';
+  newRole = 'StoreAdmin';
   modalError = '';
 
   ngOnInit() { this.load(); }
@@ -126,7 +127,7 @@ export class UsersComponent implements OnInit {
       (u.roles || '').toLowerCase().includes(q));
   }
 
-  open(u: AdminUser) { this.selected = u; this.modalError = ''; this.newRole = 'StoreEmployee'; }
+  open(u: AdminUser) { this.selected = u; this.modalError = ''; this.newRole = 'StoreAdmin'; }
 
   load() {
     this.error = '';
@@ -143,7 +144,8 @@ export class UsersComponent implements OnInit {
     return (roles || '')
       .split(',').map(r => r.trim())
       .map(r => r === 'Admin' ? 'Administrator serwisu'
-        : r === 'StoreEmployee' ? 'Zarządca sklepu'
+        : r === 'StoreAdmin' ? 'Administrator sklepu'
+        : r === 'StoreEmployee' ? 'Pracownik sklepu'
         : r === 'Driver' ? 'Dostawca'
         : r === 'Customer' ? 'Klient'
         : r === 'Tester' ? 'Tester pilotażu' : r)

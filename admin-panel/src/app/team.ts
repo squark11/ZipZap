@@ -22,6 +22,7 @@ import { Api, TeamMemberDto } from './api';
       <label>Rola
         <select [(ngModel)]="nu.role">
           <option value="StoreEmployee">Pracownik sklepu</option>
+          <option value="StoreAdmin">Administrator sklepu</option>
           <option value="Driver">Kierowca</option>
         </select>
       </label>
@@ -103,7 +104,7 @@ export class TeamComponent {
   }
 
   roleLabel(role: string): string {
-    return role === 'Driver' ? 'Kierowca' : role === 'StoreEmployee' ? 'Pracownik' : role;
+    return role === 'Driver' ? 'Kierowca' : role === 'StoreEmployee' ? 'Pracownik' : role === 'StoreAdmin' ? 'Administrator' : role;
   }
 }
 

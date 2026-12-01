@@ -28,6 +28,8 @@ public sealed class HttpContextCurrentUser : ICurrentUser
 
     public IReadOnlyCollection<Guid> DriverStoreIds => GuidClaims("driver_store_id");
 
+    public IReadOnlyCollection<Guid> AdminStoreIds => GuidClaims("store_admin_id");
+
     private IReadOnlyCollection<Guid> GuidClaims(string type) =>
         Principal?.FindAll(type)
             .Select(c => Guid.TryParse(c.Value, out var id) ? id : (Guid?)null)

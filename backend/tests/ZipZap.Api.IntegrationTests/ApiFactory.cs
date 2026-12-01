@@ -110,8 +110,15 @@ public class ApiFactory : WebApplicationFactory<Program>
         return doc!["id"].ToString()!;
     }
 
-    /// <summary>Admin tworzy pracownika przypisanego do sklepu i loguje go.</summary>
+    /// <summary>
+    /// Admin tworzy osobę PROWADZĄCĄ sklep (administrator sklepu — oferta, strefy, płatności) i loguje ją.
+    /// Przed podziałem ról każdy pracownik sklepu miał te uprawnienia — istniejące testy tego oczekują.
+    /// </summary>
     public Task<AuthDto> CreateEmployeeAsync(string adminToken, string storeId)
+        => CreateStaffAsync(adminToken, storeId, "StoreAdmin");
+
+    /// <summary>Admin tworzy PRACOWNIKA sklepu (zamówienia, kompletacja, dostawy — bez zarządzania sklepem) i loguje go.</summary>
+    public Task<AuthDto> CreateStoreStaffAsync(string adminToken, string storeId)
         => CreateStaffAsync(adminToken, storeId, "StoreEmployee");
 
     /// <summary>Admin tworzy aktywnego użytkownika z rolą przypisaną do sklepu (StoreEmployee/Driver) i loguje go.</summary>

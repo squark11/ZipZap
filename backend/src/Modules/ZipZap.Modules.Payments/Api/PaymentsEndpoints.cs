@@ -140,7 +140,7 @@ public static class PaymentsEndpoints
         return app;
     }
 
-    private static bool CanViewStore(ICurrentUser user, Guid storeId) => user.ManagesStore(storeId);
+    private static bool CanViewStore(ICurrentUser user, Guid storeId) => user.AdministersStore(storeId);
 
     // Strona mocka płatności dostępna tylko w dev i tylko poza trybem hartowanym (publiczny pilotaż jej nie wystawia).
     private static bool MockPayEnabled(IHostEnvironment env, IConfiguration config)

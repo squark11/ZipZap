@@ -101,14 +101,18 @@ export class Api {
   }
   readonly isLoggedIn = computed(() => !!this.token());
   readonly isAdmin = computed(() => this.roles().includes('Admin'));
-  readonly isStoreAdmin = computed(() => this.roles().includes('StoreEmployee'));
+  /// Administrator sklepu (właściciel): oferta, lokalizacje, strefy, zespół, płatności.
+  readonly isStoreAdmin = computed(() => this.roles().includes('StoreAdmin'));
+  /// Obsługa sklepu: administrator albo pracownik sklepu (zamówienia, kompletacja, dostawy).
+  readonly isStoreStaff = computed(() => this.roles().includes('StoreAdmin') || this.roles().includes('StoreEmployee'));
   readonly isDriver = computed(() => this.roles().includes('Driver'));
   readonly isCustomer = computed(() => this.roles().includes('Customer'));
   /// Etykieta roli do UI (nazwy wg właściciela). Admin serwisu ma pierwszeństwo.
   readonly roleLabel = computed(() => {
     const r = this.roles();
     if (r.includes('Admin')) return 'Administrator serwisu';
-    if (r.includes('StoreEmployee')) return 'Administrator sklepu';
+    if (r.includes('StoreAdmin')) return 'Administrator sklepu';
+    if (r.includes('StoreEmployee')) return 'Pracownik sklepu';
     if (r.includes('Driver')) return 'Dostawca';
     if (r.includes('Customer')) return 'Klient';
     return 'Użytkownik';

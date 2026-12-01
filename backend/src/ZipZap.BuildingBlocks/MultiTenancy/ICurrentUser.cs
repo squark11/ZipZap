@@ -23,6 +23,15 @@ public interface ICurrentUser
     /// <summary>Czy może zarządzać danym sklepem: Admin lub pracownik TEGO sklepu (także jednej z wielu lokalizacji).</summary>
     bool ManagesStore(Guid storeId) => Roles.Contains("Admin") || StoreIds.Contains(storeId);
 
+    /// <summary>Sklepy, których użytkownik jest ADMINISTRATOREM (claim <c>store_admin_id</c>) — właściciel sklepu.</summary>
+    IReadOnlyCollection<Guid> AdminStoreIds => Array.Empty<Guid>();
+
+    /// <summary>
+    /// Czy może ZARZĄDZAĆ sklepem (oferta, strefy i terminy, płatności, dokumenty, profil): Admin platformy albo
+    /// administrator TEGO sklepu. Pracownik sklepu (<see cref="ManagesStore"/>) obsługuje zamówienia, ale tego nie może.
+    /// </summary>
+    bool AdministersStore(Guid storeId) => Roles.Contains("Admin") || AdminStoreIds.Contains(storeId);
+
     /// <summary>
     /// Sklepy, do których użytkownik jest przypisany jako KIEROWCA (claim <c>driver_store_id</c>).
     /// Nie dają uprawnień zarządczych — tylko prawo obsługi dostaw tych sklepów.

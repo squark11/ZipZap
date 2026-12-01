@@ -24,4 +24,14 @@ public static class StoreScopeExtensions
         var parent = await hierarchy.GetParentAsync(storeId, ct);
         return parent is Guid p && user.ManagesStore(p);
     }
+
+    /// <summary>Jak <see cref="ManagesStoreOrChainAsync"/>, ale dla operacji administratora sklepu (właściciel sieci).</summary>
+    public static async Task<bool> AdministersStoreOrChainAsync(this ICurrentUser user, IStoreHierarchy hierarchy, Guid storeId,
+        CancellationToken ct = default)
+    {
+        if (user.AdministersStore(storeId)) return true;
+        if (!user.IsAuthenticated) return false;
+        var parent = await hierarchy.GetParentAsync(storeId, ct);
+        return parent is Guid p && user.AdministersStore(p);
+    }
 }

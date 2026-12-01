@@ -407,7 +407,7 @@ public sealed class IdentityService
         var validation = Validate(email, password, fullName);
         if (validation is not null) return Error.Validation(validation);
 
-        if (role is Role.StoreEmployee or Role.Driver && storeId is null)
+        if (role is Role.StoreEmployee or Role.StoreAdmin or Role.Driver && storeId is null)
             return Error.Validation("Rola pracownika/kierowcy wymaga StoreId.");
 
         var normalized = User.Normalize(email);
@@ -424,11 +424,18 @@ public sealed class IdentityService
     /// Przypisuje istniejącemu użytkownikowi kolejny sklep jako pracownika (multi-lokalizacja).
     /// Idempotentne (domena deduplikuje rolę). Zwraca zaktualizowaną listę StoreIds użytkownika.
     /// </summary>
-    public async Task<Result<UserDto>> AssignStoreEmployeeAsync(Guid userId, Guid storeId, CancellationToken ct)
+    /// <summary>Właściciel dodaje lokalizację — zostaje jej administratorem (zarządza ofertą, strefami, zespołem).</summary>
+    public Task<Result<UserDto>> AssignStoreAdminAsync(Guid userId, Guid storeId, CancellationToken ct)
+        => AssignStoreRoleAsync(userId, Role.StoreAdmin, storeId, ct);
+
+    public Task<Result<UserDto>> AssignStoreEmployeeAsync(Guid userId, Guid storeId, CancellationToken ct)
+        => AssignStoreRoleAsync(userId, Role.StoreEmployee, storeId, ct);
+
+    private async Task<Result<UserDto>> AssignStoreRoleAsync(Guid userId, Role role, Guid storeId, CancellationToken ct)
     {
         var user = await _db.Users.Include(u => u.Roles).FirstOrDefaultAsync(u => u.Id == userId, ct);
         if (user is null) return Error.NotFound("Użytkownik nie istnieje.");
-        user.AssignRole(Role.StoreEmployee, storeId);
+        user.AssignRole(role, storeId);
         await _db.SaveChangesAsync(ct);
         return UserDto.From(user);
     }
@@ -438,7 +445,7 @@ public sealed class IdentityService
         => !await _db.Users.AnyAsync(u => u.Email == User.Normalize(email), ct);
 
     /// <summary>
-    /// Rejestracja właściciela sklepu (self-service „Załóż sklep"): konto <see cref="Role.StoreEmployee"/>
+    /// Rejestracja właściciela sklepu (self-service „Załóż sklep"): konto <see cref="Role.StoreAdmin"/>
     /// przypisane do już utworzonego sklepu. Zwraca tokeny (od razu zalogowany) i wysyła e-mail weryfikacyjny.
     /// </summary>
     public async Task<Result<AuthResult>> RegisterStoreOwnerAsync(
@@ -451,7 +458,7 @@ public sealed class IdentityService
         if (await _db.Users.AnyAsync(u => u.Email == normalized, ct))
             return Error.Conflict("Użytkownik z tym adresem e-mail już istnieje.");
 
-        var user = User.Register(email, _hasher.Hash(password), fullName, phone, Role.StoreEmployee, storeId);
+        var user = User.Register(email, _hasher.Hash(password), fullName, phone, Role.StoreAdmin, storeId);
         _db.Users.Add(user);
         // E-mail potwierdzający: zadanie w outboxie zapisane w tej samej transakcji co konto (trwałe, z ponowieniami).
         _db.AddOutboxMessage(new VerificationEmailRequested(user.Id), _eventRegistry);
@@ -536,12 +543,12 @@ public sealed class IdentityService
     public async Task<IReadOnlyList<TeamMemberDto>> ListStoreTeamAsync(Guid storeId, CancellationToken ct)
     {
         var users = await _db.Users.AsNoTracking().Include(u => u.Roles)
-            .Where(u => u.Roles.Any(r => r.StoreId == storeId && (r.Role == Role.StoreEmployee || r.Role == Role.Driver)))
+            .Where(u => u.Roles.Any(r => r.StoreId == storeId && (r.Role == Role.StoreEmployee || r.Role == Role.StoreAdmin || r.Role == Role.Driver)))
             .OrderBy(u => u.FullName)
             .ToListAsync(ct);
 
         return users.SelectMany(u => u.Roles
-                .Where(r => r.StoreId == storeId && (r.Role == Role.StoreEmployee || r.Role == Role.Driver))
+                .Where(r => r.StoreId == storeId && (r.Role == Role.StoreEmployee || r.Role == Role.StoreAdmin || r.Role == Role.Driver))
                 .Select(r => new TeamMemberDto(u.Id, u.Email, u.FullName, u.Phone,
                     u.IsActive, u.IsEmailVerified, r.Role.ToString(), storeId)))
             .ToList();
@@ -566,7 +573,7 @@ public sealed class IdentityService
         return new UserCounts(
             users.Count,
             users.Count(u => u.HasRole(Role.Customer)),
-            users.Count(u => u.HasRole(Role.StoreEmployee)),
+            users.Count(u => u.HasRole(Role.StoreEmployee) || u.HasRole(Role.StoreAdmin)),
             users.Count(u => u.HasRole(Role.Driver)),
             users.Count(u => !u.IsActive));
     }

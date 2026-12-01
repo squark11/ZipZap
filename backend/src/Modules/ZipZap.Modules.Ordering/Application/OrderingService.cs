@@ -138,7 +138,7 @@ public sealed class OrderingService
 
     public async Task<Result<DeliveryZoneDto>> CreateZoneAsync(Guid storeId, string name, decimal fee, IEnumerable<string>? postalCodes, CancellationToken ct)
     {
-        var guard = await EnsureCanManageStoreAsync(storeId, ct);
+        var guard = await EnsureCanAdministerStoreAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
 
         // Sieć sklepów: strefa lokalizacji bez kodów („wszędzie") łapałaby każdy kod przy przydziale.
@@ -162,7 +162,7 @@ public sealed class OrderingService
     public async Task<Result<TimeSlotDto>> CreateSlotAsync(Guid storeId, Guid zoneId, DateOnly date,
         TimeOnly start, TimeOnly end, int maxOrders, CancellationToken ct)
     {
-        var guard = await EnsureCanManageStoreAsync(storeId, ct);
+        var guard = await EnsureCanAdministerStoreAsync(storeId, ct);
         if (guard.IsFailure) return guard.Error;
         if (!await _db.DeliveryZones.AnyAsync(z => z.Id == zoneId && z.StoreId == storeId, ct))
             return Error.NotFound("Strefa dostaw nie istnieje w tym sklepie.");
@@ -717,9 +717,15 @@ public sealed class OrderingService
             ? Result.Success()
             : Result.Failure(Error.Forbidden("Brak uprawnień do zarządzania tym sklepem."));
 
+    /// <summary>Strefy i terminy dostaw ustawia administrator sklepu (albo właściciel sieci / Admin), nie pracownik.</summary>
+    private async Task<Result> EnsureCanAdministerStoreAsync(Guid storeId, CancellationToken ct)
+        => await _user.AdministersStoreOrChainAsync(_hierarchy, storeId, ct)
+            ? Result.Success()
+            : Result.Failure(Error.Forbidden("Strefy i terminy dostaw zmienia administrator sklepu."));
+
     /// <summary>Obsługa sklepu: witryna zamówienia (właściciel sieci) albo lokalizacja realizująca (i jej sieć).</summary>
     private async Task<bool> IsOrderStaffAsync(Order order, CancellationToken ct)
-        => _user.Roles.Contains("StoreEmployee")
+        => (_user.Roles.Contains("StoreEmployee") || _user.Roles.Contains("StoreAdmin"))
            && (_user.ManagesStore(order.StoreId) || await _user.ManagesStoreOrChainAsync(_hierarchy, order.FulfillmentStoreId, ct));
 
     private async Task<Result> AuthorizeAsync(OrderAction action, Order order, CancellationToken ct)

@@ -132,7 +132,10 @@ builder.Services.AddHttpClient<ZipZap.BuildingBlocks.Security.ICaptchaVerifier, 
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("Admin", p => p.RequireRole("Admin"));
-    options.AddPolicy("StoreEmployee", p => p.RequireRole("StoreEmployee", "Admin"));
+    // Obsługa sklepu: pracownik, administrator sklepu albo Admin platformy (zakres sklepu sprawdza ManagesStore).
+    options.AddPolicy("StoreEmployee", p => p.RequireRole("StoreEmployee", "StoreAdmin", "Admin"));
+    // Zarządzanie sklepem: administrator sklepu albo Admin platformy (zakres sprawdza AdministersStore).
+    options.AddPolicy("StoreAdmin", p => p.RequireRole("StoreAdmin", "Admin"));
     options.AddPolicy("Driver", p => p.RequireRole("Driver", "Admin"));
 });
 
@@ -527,7 +530,7 @@ app.MapGet("/api/config/public",
     });
 }).WithTags("System");
 
-// Multi-lokalizacja: właściciel sklepu (StoreEmployee) lub Admin dodaje kolejną LOKALIZACJĘ
+// Multi-lokalizacja: administrator sklepu (właściciel) lub Admin dodaje kolejną LOKALIZACJĘ
 // (nowy sklep) przypisaną DO SIEBIE. Po sukcesie aplikacja/panel odświeża token (nowy store_id).
 app.MapPost("/api/merchant/stores",
     async (CreateStoreRequest req, ICurrentUser user, CatalogService catalog, IdentityService identity, CancellationToken ct) =>
@@ -536,10 +539,10 @@ app.MapPost("/api/merchant/stores",
 
     if (user.UserId is not Guid uid)
         return Results.Problem(detail: "Brak tożsamości.", statusCode: 401, title: "unauthorized");
-    if (!(user.Roles.Contains("Admin") || user.StoreIds.Count > 0))
+    if (!(user.Roles.Contains("Admin") || user.AdminStoreIds.Count > 0))
         return Results.Problem(detail: "Tylko właściciel sklepu może dodać lokalizację.", statusCode: 403, title: "forbidden");
     // Sieć sklepów: lokalizacja podrzędna tylko w witrynie, którą wywołujący zarządza.
-    if (req.ParentStoreId is Guid parentId && !user.ManagesStore(parentId))
+    if (req.ParentStoreId is Guid parentId && !user.AdministersStore(parentId))
         return Results.Problem(detail: "Brak dostępu do tej sieci sklepów.", statusCode: 403, title: "forbidden");
 
     var created = await catalog.CreateStoreAsync(req.Name, req.Slug, req.Description, req.City, req.Address, req.Phone,
@@ -547,7 +550,7 @@ app.MapPost("/api/merchant/stores",
         parentStoreId: req.ParentStoreId, fulfillmentPriority: req.FulfillmentPriority);
     if (created.IsFailure) return Problem(created.Error);
 
-    var assign = await identity.AssignStoreEmployeeAsync(uid, created.Value.Id, ct);
+    var assign = await identity.AssignStoreAdminAsync(uid, created.Value.Id, ct);
     if (assign.IsFailure) return Problem(assign.Error);
 
     return Results.Ok(created.Value);
@@ -556,7 +559,7 @@ app.MapPost("/api/merchant/stores",
 // --- Rejestracja per-kanał (P-Role2) ---
 // Sklepy i dostawcy rejestrują się przez WEB (panel). Klienci — tylko z aplikacji mobilnej.
 
-// Publiczny „Załóż sklep": tworzy sklep + konto właściciela (StoreEmployee) i loguje.
+// Publiczny „Załóż sklep": tworzy sklep + konto właściciela (StoreAdmin) i loguje.
 app.MapPost("/api/register/store",
     async (RegisterStoreRequest req, ICaptchaVerifier captcha, CatalogService catalog, IdentityService identity,
         ZipZap.BuildingBlocks.Outbox.OutboxSignal outbox, CancellationToken ct) =>
@@ -772,18 +775,18 @@ app.MapPut("/api/admin/config/platform", async (PlatformSettings body, PlatformS
 app.MapGet("/api/payments/stores/{storeId:guid}/integration",
     async (Guid storeId, ICurrentUser user, StoreIntegrationStore store, CancellationToken ct) =>
 {
-    var ok = user.ManagesStore(storeId);
+    var ok = user.AdministersStore(storeId);
     if (!ok) return Results.Problem(detail: "Brak dostępu do integracji tego sklepu.", statusCode: 403, title: "forbidden");
     return Results.Ok(await store.GetStatusAsync(storeId, ct));
-}).RequireAuthorization("StoreEmployee").WithTags("Payments");
+}).RequireAuthorization("StoreAdmin").WithTags("Payments");
 
 app.MapPut("/api/payments/stores/{storeId:guid}/integration",
     async (Guid storeId, StoreIntegrationUpdate body, ICurrentUser user, StoreIntegrationStore store, CancellationToken ct) =>
 {
-    var ok = user.ManagesStore(storeId);
+    var ok = user.AdministersStore(storeId);
     if (!ok) return Results.Problem(detail: "Brak dostępu do integracji tego sklepu.", statusCode: 403, title: "forbidden");
     return Results.Ok(await store.SaveAsync(storeId, body, ct));
-}).RequireAuthorization("StoreEmployee").WithTags("Payments");
+}).RequireAuthorization("StoreAdmin").WithTags("Payments");
 
 // Dokumenty prawne sklepu (regulamin / polityka prywatności / RODO) + wymóg akceptacji.
 // Odczyt PUBLICZNY — checkout pokazuje linki i wymóg akceptacji jeszcze przed zalogowaniem.
@@ -794,7 +797,7 @@ app.MapGet("/api/stores/{storeId:guid}/legal", async (Guid storeId, StoreLegalSt
 app.MapPut("/api/stores/{storeId:guid}/legal",
     async (Guid storeId, StoreLegal body, ICurrentUser user, StoreLegalStore store, IStoreHierarchy hierarchy, CancellationToken ct) =>
 {
-    var ok = user.ManagesStore(storeId);
+    var ok = user.AdministersStore(storeId);
     if (!ok) return Results.Problem(detail: "Brak dostępu do dokumentów tego sklepu.", statusCode: 403, title: "forbidden");
     // Lokalizacja sieci nie ma własnych dokumentów (odczyt i zgoda w checkoucie biorą dokumenty witryny).
     if (await hierarchy.GetParentAsync(storeId, ct) is not null)
@@ -802,31 +805,31 @@ app.MapPut("/api/stores/{storeId:guid}/legal",
     var err = StoreLegalStore.Validate(body);
     if (err is not null) return Results.Problem(detail: err, statusCode: 400, title: "validation");
     return Results.Ok(await store.SaveAsync(storeId, body, ct));
-}).RequireAuthorization("StoreEmployee").WithTags("Legal");
+}).RequireAuthorization("StoreAdmin").WithTags("Legal");
 
 // Plan rozliczeniowy sklepu (A = dostawa ZipZap / B = kurier sklepu) — odczyt i zapis.
 app.MapGet("/api/payments/stores/{storeId:guid}/billing",
     async (Guid storeId, ICurrentUser user, StoreBillingStore billing, CancellationToken ct) =>
 {
-    var ok = user.ManagesStore(storeId);
+    var ok = user.AdministersStore(storeId);
     if (!ok) return Results.Problem(detail: "Brak dostępu do rozliczeń tego sklepu.", statusCode: 403, title: "forbidden");
     return Results.Ok(await billing.GetAsync(storeId, ct));
-}).RequireAuthorization("StoreEmployee").WithTags("Payments");
+}).RequireAuthorization("StoreAdmin").WithTags("Payments");
 
 app.MapPut("/api/payments/stores/{storeId:guid}/billing",
     async (Guid storeId, StoreBilling body, ICurrentUser user, StoreBillingStore billing, CancellationToken ct) =>
 {
-    var ok = user.ManagesStore(storeId);
+    var ok = user.AdministersStore(storeId);
     if (!ok) return Results.Problem(detail: "Brak dostępu do rozliczeń tego sklepu.", statusCode: 403, title: "forbidden");
     return Results.Ok(await billing.SaveAsync(storeId, body, ct));
-}).RequireAuthorization("StoreEmployee").WithTags("Payments");
+}).RequireAuthorization("StoreAdmin").WithTags("Payments");
 
 // Faktura miesięczna ZipZap → sklep. Plan A: liczba dostaw × stała opłata; Plan B: suma prowizji.
 app.MapGet("/api/payments/stores/{storeId:guid}/invoice",
     async (Guid storeId, string? month, ICurrentUser user, PaymentsDbContext db,
            StoreBillingStore billing, PlatformSettingsStore platform, CancellationToken ct) =>
 {
-    var ok = user.ManagesStore(storeId);
+    var ok = user.AdministersStore(storeId);
     if (!ok) return Results.Problem(detail: "Brak dostępu do rozliczeń tego sklepu.", statusCode: 403, title: "forbidden");
 
     var now = DateTime.UtcNow;
@@ -868,7 +871,7 @@ app.MapGet("/api/payments/stores/{storeId:guid}/invoice",
         currency = settings.Currency,
         lines,
     });
-}).RequireAuthorization("StoreEmployee").WithTags("Payments");
+}).RequireAuthorization("StoreAdmin").WithTags("Payments");
 
 // Administrator serwisu: faktury wszystkich sklepów za miesiąc (nadzór rozliczeń ZipZap→sklep).
 app.MapGet("/api/admin/invoices",
