@@ -6,7 +6,7 @@
 //   Admin         = administrator serwisu (platforma)
 //   StoreAdmin    = administrator sklepu / właściciel (scope: StoreId[]) — zarządza sklepem
 //   StoreEmployee = pracownik sklepu (scope: StoreId[]) — zamówienia, kompletacja, dostawy
-//   Driver        = dostawca / kierowca (scope: StoreId[])
+//   Driver        = dostawca / kierowca (scope: StoreId[]; bez sklepu = kurier Dowózka.pl, wszystkie sklepy)
 //   Customer      = klient (kanał: aplikacja mobilna/PWA — nie panel web)
 
 export type PanelRole = 'Admin' | 'StoreAdmin' | 'StoreEmployee' | 'Driver' | 'Customer';
@@ -14,7 +14,7 @@ export type PanelRole = 'Admin' | 'StoreAdmin' | 'StoreEmployee' | 'Driver' | 'C
 export type PanelTab =
   | 'onboarding' | 'dashboard' | 'orders' | 'rounds' | 'deliveries' | 'catalog'
   | 'integrations' | 'team' | 'drivers' | 'driver-home' | 'finance' | 'stores' | 'feedback' | 'settings'
-  | 'admin-home' | 'users' | 'invoices' | 'support' | 'compliance' | 'outbox' | 'platform-categories';
+  | 'admin-home' | 'users' | 'invoices' | 'support' | 'compliance' | 'outbox' | 'platform-categories' | 'pickups';
 
 export interface PanelModule {
   id: PanelTab;
@@ -33,6 +33,8 @@ export const PANEL_MODULES: readonly PanelModule[] = [
   { id: 'stores',       label: 'Sklepy',       icon: 'stores',       roles: ['Admin'],            storeScoped: false },
   { id: 'users',        label: 'Użytkownicy',  icon: 'users',        roles: ['Admin'],            storeScoped: false },
   { id: 'invoices',     label: 'Faktury',      icon: 'finance',      roles: ['Admin'],            storeScoped: false },
+  // Odbiory zakupów ze wszystkich sklepów przez kurierów Dowózka.pl (Driver bez sklepu).
+  { id: 'pickups',      label: 'Odbiory i trasy', icon: 'deliveries', roles: ['Admin'],         storeScoped: false },
   { id: 'drivers',      label: 'Dostawcy',     icon: 'drivers',      roles: ['Admin'],            storeScoped: false },
   { id: 'support',      label: 'Wsparcie',     icon: 'support',      roles: ['Admin'],            storeScoped: false },
   { id: 'compliance',   label: 'Nadzór',       icon: 'compliance',   roles: ['Admin'],            storeScoped: false },

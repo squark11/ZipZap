@@ -39,7 +39,7 @@ public sealed record TeamMemberDto(
     bool IsActive, bool IsEmailVerified, string Role, Guid StoreId);
 
 /// <summary>Kierowca do przydziału dostaw — tylko identyfikator i imię/nazwisko (bez kontaktu).</summary>
-public sealed record DriverRef(Guid Id, string FullName);
+public sealed record DriverRef(Guid Id, string FullName, bool IsPlatformCourier = false);
 
 /// <summary>Użytkownik platformy — tabela w panelu administratora serwisu.</summary>
 public sealed record AdminUserDto(

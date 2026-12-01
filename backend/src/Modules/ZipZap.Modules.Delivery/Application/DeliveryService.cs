@@ -38,7 +38,8 @@ public sealed record DriverDeliveryDto(
     Guid Id, string OrderCode, string Status, int? StopSequence, int Version,
     DateOnly? DeliveryDate, TimeOnly? WindowStart, TimeOnly? WindowEnd,
     string? Address, string? Phone, int ItemCount, bool IsTestOrder,
-    DateTime? PickedUpAtUtc, DateTime? DeliveredAtUtc);
+    DateTime? PickedUpAtUtc, DateTime? DeliveredAtUtc,
+    Guid? StoreId = null, string? PickupName = null, string? PickupCity = null, string? PickupAddress = null);
 
 public sealed record DeliveryChangeDto(
     string Action, string FromStatus, string ToStatus, Guid? DriverId, Guid? PreviousDriverId,
@@ -69,9 +70,10 @@ public sealed class DeliveryService
     private readonly IDriverDirectory _drivers;
     private readonly IOrderContactProvider _contacts;
     private readonly IStoreHierarchy _hierarchy;
+    private readonly IPickupPointProvider _pickups;
 
     public DeliveryService(DeliveryDbContext db, ICurrentUser user, IIntegrationEventTypeRegistry events,
-        IDriverDirectory drivers, IOrderContactProvider contacts, IStoreHierarchy hierarchy)
+        IDriverDirectory drivers, IOrderContactProvider contacts, IStoreHierarchy hierarchy, IPickupPointProvider pickups)
     {
         _hierarchy = hierarchy;
         _db = db;
@@ -79,6 +81,7 @@ public sealed class DeliveryService
         _events = events;
         _drivers = drivers;
         _contacts = contacts;
+        _pickups = pickups;
     }
 
     private bool IsAdmin => _user.Roles.Contains("Admin");
@@ -118,6 +121,8 @@ public sealed class DeliveryService
         var visible = mine.Where(d => allowedStores.Contains(d.StoreId)).ToList();
 
         var infos = await _contacts.GetAsync(visible.Select(d => d.OrderId).ToList(), ct);
+        // Kurier obsługuje wiele sklepów — przy każdej dostawie skąd odebrać zakupy (nazwa i adres sklepu).
+        var points = await _pickups.GetAsync(visible.Select(d => d.StoreId).Distinct().ToList(), ct);
 
         return visible
             .OrderBy(d => d.DeliveryDate).ThenBy(d => d.WindowStart).ThenBy(d => d.StopSequence ?? int.MaxValue)
@@ -128,7 +133,9 @@ public sealed class DeliveryService
                 return new DriverDeliveryDto(d.Id, info?.OrderCode ?? d.OrderId.ToString("N")[..8], d.Status.ToString(),
                     d.StopSequence, d.Version, d.DeliveryDate, d.WindowStart, d.WindowEnd,
                     showContact ? info!.Address : null, showContact ? info!.Phone : null,
-                    info?.ItemCount ?? 0, info?.IsTestOrder ?? false, d.PickedUpAtUtc, d.DeliveredAtUtc);
+                    info?.ItemCount ?? 0, info?.IsTestOrder ?? false, d.PickedUpAtUtc, d.DeliveredAtUtc,
+                    d.StoreId, points.GetValueOrDefault(d.StoreId)?.Name, points.GetValueOrDefault(d.StoreId)?.City,
+                    points.GetValueOrDefault(d.StoreId)?.Address);
             })
             .ToList();
     }
@@ -264,8 +271,11 @@ public sealed class DeliveryService
         var list = await query.OrderBy(d => d.DeliveryDate).ThenBy(d => d.WindowStart).ThenBy(d => d.StopSequence)
             .ThenBy(d => d.CreatedAtUtc).ToListAsync(ct);
         var contacts = await _contacts.GetAsync(list.Select(d => d.OrderId).ToList(), ct);
-        var drivers = await _drivers.ListActiveDriversAsync(storeId, ct);
-        var names = drivers.ToDictionary(x => x.Id, x => x.FullName);
+        var allDrivers = await _drivers.ListActiveDriversAsync(storeId, ct);
+        var names = allDrivers.ToDictionary(x => x.Id, x => x.FullName);
+        // Kurierów Dowózka.pl przydziela administrator platformy („Odbiory i trasy") — sklep widzi ich nazwisko
+        // przy już przydzielonej dostawie, ale nie dostaje ich na liście do wyboru.
+        var drivers = IsAdmin ? allDrivers : allDrivers.Where(x => !x.IsPlatformCourier).ToList();
 
         var rows = list.Select(d =>
         {
@@ -296,6 +306,8 @@ public sealed class DeliveryService
         if (delivery.Version != input.ExpectedVersion) return Stale<DeliveryDto>();
         if (!await _drivers.IsActiveDriverOfStoreAsync(input.DriverId, storeId, ct))
             return Result.Failure<DeliveryDto>(Error.Validation("Wybrana osoba nie jest aktywnym kierowcą tego sklepu."));
+        if (!IsAdmin && (await _drivers.ListActiveDriversAsync(storeId, ct)).Any(x => x.Id == input.DriverId && x.IsPlatformCourier))
+            return Result.Failure<DeliveryDto>(Error.Forbidden("Kuriera Dowózka.pl przydziela administrator Dowózka.pl."));
 
         // Blokada trasy docelowej (kierowca + dzień + okno): kolejne numery przystanków bez duplikatów.
         await LockRouteAsync(input.DriverId, delivery.DeliveryDate, delivery.WindowStart, delivery.WindowEnd, ct);

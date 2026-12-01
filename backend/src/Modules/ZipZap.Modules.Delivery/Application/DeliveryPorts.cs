@@ -1,7 +1,21 @@
 namespace ZipZap.Modules.Delivery.Application;
 
 /// <summary>Kierowca do przydziału (bez danych kontaktowych).</summary>
-public sealed record DriverSummary(Guid Id, string FullName);
+public sealed record DriverSummary(Guid Id, string FullName, bool IsPlatformCourier = false);
+
+/// <summary>Miejsce odbioru zakupów (sklep / lokalizacja sieci) — dla kuriera obsługującego wiele sklepów.</summary>
+public sealed record PickupPoint(string Name, string City, string? Address);
+
+public interface IPickupPointProvider
+{
+    Task<IReadOnlyDictionary<Guid, PickupPoint>> GetAsync(IReadOnlyCollection<Guid> storeIds, CancellationToken ct);
+}
+
+public sealed class NullPickupPointProvider : IPickupPointProvider
+{
+    public Task<IReadOnlyDictionary<Guid, PickupPoint>> GetAsync(IReadOnlyCollection<Guid> storeIds, CancellationToken ct)
+        => Task.FromResult<IReadOnlyDictionary<Guid, PickupPoint>>(new Dictionary<Guid, PickupPoint>());
+}
 
 /// <summary>
 /// Port: aktualny stan kierowców w module tożsamości (konto aktywne + przypisanie do sklepu).

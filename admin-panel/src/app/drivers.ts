@@ -16,7 +16,7 @@ import { Api, TeamMemberDto, StoreDto } from './api';
     @if (loading) { <div class="pad muted">Ładowanie…</div> }
     @else {
       <table>
-        <thead><tr><th>Osoba</th><th>Kontakt</th><th>Przypisz do sklepu</th><th>Akcja</th></tr></thead>
+        <thead><tr><th>Osoba</th><th>Kontakt</th><th>Przypisz do</th><th>Akcja</th></tr></thead>
         <tbody>
           @for (d of pending; track d.id) {
             <tr>
@@ -24,7 +24,8 @@ import { Api, TeamMemberDto, StoreDto } from './api';
               <td><span class="muted mono">{{ d.email }}</span><br><span class="muted">{{ d.phone || '—' }}</span></td>
               <td>
                 <select [(ngModel)]="assign[d.id]">
-                  <option value="">— wybierz sklep —</option>
+                  <option value="">— wybierz —</option>
+                  <option value="__platform__">Dowózka.pl — kurier platformy (wszystkie sklepy)</option>
                   @for (s of stores; track s.id) { <option [value]="s.id">{{ s.name }} — {{ s.city }}</option> }
                 </select>
               </td>
@@ -40,7 +41,8 @@ import { Api, TeamMemberDto, StoreDto } from './api';
       </table>
     }
   </div>
-  <p class="muted" style="margin:10px 2px 0; font-size:12px">Zatwierdzenie aktywuje konto dostawcy i przypisuje go do wybranego sklepu.</p>
+  <p class="muted" style="margin:10px 2px 0; font-size:12px">Zatwierdzenie aktywuje konto dostawcy: kierowca sklepu dowozi tylko zamówienia tego sklepu,
+    kurier Dowózka.pl odbiera zakupy ze wszystkich sklepów (przydział w „Odbiory i trasy”).</p>
   `,
 })
 export class DriversComponent implements OnInit {
@@ -70,8 +72,10 @@ export class DriversComponent implements OnInit {
   }
 
   approve(d: TeamMemberDto) {
-    const storeId = this.assign[d.id];
-    if (!storeId) return;
+    const choice = this.assign[d.id];
+    if (!choice) return;
+    // Bez sklepu = kurier Dowózka.pl (backend: rola Driver ze StoreId = null).
+    const storeId = choice === '__platform__' ? null : choice;
     this.busy = d.id;
     this.api.post(`/admin/drivers/${d.id}/approve`, { storeId }).subscribe({
       next: () => { this.busy = ''; delete this.assign[d.id]; this.load(); },

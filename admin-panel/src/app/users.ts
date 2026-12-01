@@ -74,13 +74,14 @@ interface AdminUser {
             <option value="Admin">Administrator serwisu</option>
             <option value="StoreAdmin">Administrator sklepu</option>
             <option value="StoreEmployee">Pracownik sklepu</option>
-            <option value="Driver">Dostawca</option>
+            <option value="Driver">Kurier Dowózka.pl (odbiory ze wszystkich sklepów)</option>
             <option value="Customer">Klient</option>
             <option value="Tester">Tester pilotażu (zamówienia testowe bez opłaty)</option>
           </select>
           <button class="btn ghost sm" (click)="assignRole(u)" [disabled]="busy">Nadaj rolę</button>
         </div>
-        <p class="note">Nadanie roli nie usuwa istniejących — konto może mieć kilka ról. Zmiana zadziała po ponownym zalogowaniu użytkownika.</p>
+        <p class="note">Nadanie roli nie usuwa istniejących — konto może mieć kilka ról. Zmiana zadziała po ponownym zalogowaniu użytkownika.
+          Kurier nadany tutaj nie jest przypisany do sklepu — odbiera zakupy ze wszystkich sklepów (także administrator, który sam jeździ).</p>
       </div>
       @if (modalError) { <p class="warn">{{ modalError }}</p> }
     }

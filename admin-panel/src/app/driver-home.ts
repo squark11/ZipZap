@@ -9,6 +9,8 @@ interface MyDelivery {
   deliveryDate?: string; windowStart?: string; windowEnd?: string;
   address?: string; phone?: string; itemCount: number; isTestOrder: boolean;
   pickedUpAtUtc?: string; deliveredAtUtc?: string;
+  /** Skąd odebrać zakupy — kurier Dowózka.pl obsługuje wiele sklepów. */
+  storeId?: string; pickupName?: string; pickupCity?: string; pickupAddress?: string;
 }
 interface Group { key: string; label: string; stops: MyDelivery[]; }
 
@@ -26,6 +28,7 @@ interface Group { key: string; label: string; stops: MyDelivery[]; }
     .code { font-family:ui-monospace,monospace; font-weight:700; color:var(--blue); }
     .addr { font-weight:600; }
     .sub { color:var(--muted); font-size:12.5px; }
+    .pick { font-size:12.5px; color:var(--zz-orange-600); margin-bottom:2px; }
     .maplink { font-weight:600; font-size:13px; color:var(--zz-orange-600); }
     .err { background:#FEECEC; color:#B4232A; border-radius:10px; padding:10px 14px; font-size:13px; margin-bottom:14px; }
     .badge-test { background:#EAF1FE; color:var(--blue); font-size:11px; font-weight:700; padding:2px 7px; border-radius:6px; }
@@ -42,7 +45,7 @@ interface Group { key: string; label: string; stops: MyDelivery[]; }
   @if (error) { <div class="err">{{ error }} <button class="btn sm" (click)="load()">Spróbuj ponownie</button></div> }
   @else if (loading && !items) { <div class="card empty">Wczytywanie…</div> }
   @else if (items && !active().length && !done().length) {
-    <div class="card empty">Nie masz przypisanych dostaw. Operator sklepu przydzieli Ci dostawy — pojawią się tutaj z adresem i kolejnością przystanków.</div>
+    <div class="card empty">Nie masz przypisanych dostaw. Operator sklepu lub Dowózka.pl przydzieli Ci dostawy — pojawią się tutaj z adresem i kolejnością przystanków.</div>
   } @else if (items) {
     @for (g of groups(); track g.key) {
       <section class="card grp">
@@ -53,6 +56,7 @@ interface Group { key: string; label: string; stops: MyDelivery[]; }
           <div class="stop">
             <span class="no">{{ d.stopSequence ?? i + 1 }}</span>
             <div>
+              @if (d.pickupName && d.status === 'Assigned') { <div class="pick">Odbierz: <b>{{ d.pickupName }}</b> · {{ pickupLine(d) }}</div> }
               <div class="addr">{{ d.address }}</div>
               <div class="sub"><span class="code">#{{ d.orderCode }}</span> · {{ d.itemCount }} poz. ·
                 <a [href]="tel(d.phone)">{{ d.phone }}</a>
@@ -108,7 +112,13 @@ export class DriverHomeComponent implements OnInit {
     return [...map.values()];
   }
 
-  links(g: Group): RouteLink[] { return routeLinks(g.stops.map(s => s.address ?? '')); }
+  /** Trasa: najpierw sklepy do odbioru (bez powtórzeń), potem adresy klientów. */
+  links(g: Group): RouteLink[] {
+    const pickups = [...new Set(g.stops.filter(s => s.status === 'Assigned' && s.pickupName).map(s => this.pickupLine(s)))];
+    return routeLinks([...pickups, ...g.stops.map(s => s.address ?? '')]);
+  }
+
+  pickupLine(d: MyDelivery) { return [d.pickupAddress, d.pickupCity].filter(Boolean).join(', '); }
 
   step(d: MyDelivery, action: 'pick-up' | 'delivered', question: string) {
     if (!confirm(question)) return;

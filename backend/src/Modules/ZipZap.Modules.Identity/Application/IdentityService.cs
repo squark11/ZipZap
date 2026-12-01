@@ -407,8 +407,9 @@ public sealed class IdentityService
         var validation = Validate(email, password, fullName);
         if (validation is not null) return Error.Validation(validation);
 
-        if (role is Role.StoreEmployee or Role.StoreAdmin or Role.Driver && storeId is null)
-            return Error.Validation("Rola pracownika/kierowcy wymaga StoreId.");
+        // Driver BEZ sklepu = kurier Dowózka.pl (wszystkie sklepy); role sklepu zawsze wymagają sklepu.
+        if (role is Role.StoreEmployee or Role.StoreAdmin && storeId is null)
+            return Error.Validation("Rola pracownika sklepu wymaga StoreId.");
 
         var normalized = User.Normalize(email);
         if (await _db.Users.AnyAsync(u => u.Email == normalized, ct))
@@ -497,8 +498,11 @@ public sealed class IdentityService
             u.Roles.FirstOrDefault(r => r.Role == Role.Driver && r.StoreId.HasValue)?.StoreId ?? Guid.Empty)).ToList();
     }
 
-    /// <summary>Administrator: zatwierdza dostawcę — przypisuje do sklepu jako Driver i aktywuje konto.</summary>
-    public async Task<Result> ApproveDriverAsync(Guid userId, Guid storeId, CancellationToken ct)
+    /// <summary>
+    /// Administrator: zatwierdza dostawcę i aktywuje konto — przypisuje go do sklepu (własny dostawca sklepu) albo,
+    /// bez sklepu, jako kuriera Dowózka.pl obsługującego dostawy wszystkich sklepów.
+    /// </summary>
+    public async Task<Result> ApproveDriverAsync(Guid userId, Guid? storeId, CancellationToken ct)
     {
         var user = await _db.Users.Include(u => u.Roles).FirstOrDefaultAsync(u => u.Id == userId, ct);
         if (user is null) return Result.Failure(Error.NotFound("Użytkownik nie istnieje."));
@@ -525,15 +529,19 @@ public sealed class IdentityService
     /// <summary>Aktywni kierowcy przypisani do sklepu (stan z bazy, nie z tokenu) — do przydziału dostaw.</summary>
     public async Task<IReadOnlyList<DriverRef>> ListActiveStoreDriversAsync(Guid storeId, CancellationToken ct)
         => await _db.Users.AsNoTracking()
-            .Where(u => u.IsActive && u.Roles.Any(r => r.Role == Role.Driver && r.StoreId == storeId))
+            .Where(u => u.IsActive && u.Roles.Any(r => r.Role == Role.Driver && (r.StoreId == storeId || r.StoreId == null)))
             .OrderBy(u => u.FullName)
-            .Select(u => new DriverRef(u.Id, u.FullName))
+            .Select(u => new DriverRef(u.Id, u.FullName,
+                !u.Roles.Any(r => r.Role == Role.Driver && r.StoreId == storeId)))
             .ToListAsync(ct);
 
-    /// <summary>Czy użytkownik jest TERAZ aktywnym kierowcą sklepu (konto aktywne + przypisanie do sklepu).</summary>
+    /// <summary>
+    /// Czy użytkownik jest TERAZ aktywnym kierowcą sklepu: konto aktywne i przypisanie do TEGO sklepu albo rola kuriera
+    /// Dowózka.pl (Driver bez sklepu — odbiera zakupy ze wszystkich sklepów). Stan z bazy, nie z tokenu.
+    /// </summary>
     public Task<bool> IsActiveDriverOfStoreAsync(Guid userId, Guid storeId, CancellationToken ct)
         => _db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.IsActive
-            && u.Roles.Any(r => r.Role == Role.Driver && r.StoreId == storeId), ct);
+            && u.Roles.Any(r => r.Role == Role.Driver && (r.StoreId == storeId || r.StoreId == null)), ct);
 
     /// <summary>Zespół sklepu: pracownicy i kierowcy przypisani do danego sklepu.</summary>
     public async Task<IReadOnlyList<TeamMemberDto>> ListStoreTeamAsync(Guid storeId, CancellationToken ct)

@@ -26,6 +26,7 @@ public static class DeliveryModule
         // Porty do innych modułów — domyślnie „zamknięte" (brak kierowców, brak danych klienta); host podmienia adaptery.
         services.AddScoped<IDriverDirectory, NullDriverDirectory>();
         services.AddScoped<IOrderContactProvider, NullOrderContactProvider>();
+        services.AddScoped<IPickupPointProvider, NullPickupPointProvider>();
 
         // Konsumuje: gotowość do odbioru → utworzenie dostawy w puli.
         services.AddScoped<DeliveryEventHandlers>();

@@ -11,7 +11,7 @@ export interface BoardDelivery {
   address?: string; phone?: string; itemCount: number; isTestOrder: boolean;
   assignedAtUtc?: string; pickedUpAtUtc?: string; deliveredAtUtc?: string;
 }
-interface Driver { id: string; fullName: string; }
+interface Driver { id: string; fullName: string; isPlatformCourier?: boolean; }
 interface Board { deliveries: BoardDelivery[]; drivers: Driver[]; }
 interface Change { action: string; fromStatus: string; toStatus: string; stopSequence?: number; actor?: string; atUtc: string; reason?: string; }
 interface Route { key: string; driverId: string; driverName: string; date?: string; start?: string; end?: string; stops: BoardDelivery[]; dirty: boolean; }
@@ -93,7 +93,7 @@ const ACTION: Record<string, string> = {
               <div class="acts">
                 <select [(ngModel)]="pick[d.id]" [attr.aria-label]="'Kierowca dla #' + d.orderCode" [disabled]="!board.drivers.length">
                   <option [ngValue]="undefined">— kierowca —</option>
-                  @for (k of board.drivers; track k.id) { <option [ngValue]="k.id">{{ k.fullName }}</option> }
+                  @for (k of board.drivers; track k.id) { <option [ngValue]="k.id">{{ k.fullName }}{{ k.isPlatformCourier ? ' (Dowózka.pl)' : '' }}</option> }
                 </select>
                 <button class="btn primary sm" [disabled]="!pick[d.id] || busy" (click)="assign(d)">Przypisz</button>
                 <button class="btn ghost sm" (click)="toggleHistory(d)">Historia</button>

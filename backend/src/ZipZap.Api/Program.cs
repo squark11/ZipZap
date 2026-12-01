@@ -116,6 +116,7 @@ builder.Services.AddSingleton<ZipZap.Modules.Ordering.Application.IStoreLegalPol
 // Moduł dostaw: kierowcy (stan z tożsamości) i dane dostawy zamówień — nadpisują domyślne „zamknięte" porty.
 builder.Services.AddScoped<ZipZap.Modules.Delivery.Application.IDriverDirectory, DriverDirectoryAdapter>();
 builder.Services.AddScoped<ZipZap.Modules.Delivery.Application.IOrderContactProvider, OrderContactAdapter>();
+builder.Services.AddScoped<ZipZap.Modules.Delivery.Application.IPickupPointProvider, PickupPointAdapter>();
 builder.Services.AddSingleton<PlatformIntegrationsStore>();
 builder.Services.AddSingleton<CustomerAppUrlProvider>();
 // Realny sender e-mail. Priorytet: HTTP API dostawcy (Resend/Brevo, port 443 — Render blokuje SMTP),
