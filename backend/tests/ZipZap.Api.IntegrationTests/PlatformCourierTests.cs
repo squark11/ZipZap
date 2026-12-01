@@ -18,7 +18,7 @@ public sealed class PlatformCourierTests
     private sealed record Pending(Guid id, string email);
     private sealed record BoardDriver(Guid id, string fullName, bool isPlatformCourier);
     private sealed record Board(List<BoardDriver> drivers);
-    private sealed record Mine(Guid id, string status, string? address, Guid? storeId, string? pickupName, string? pickupCity);
+    private sealed record Mine(Guid id, string status, string? address, Guid? storeId, string? pickupName, string? pickupCity, string? customerCode);
 
     /// <summary>Rejestracja dostawcy na stronie + zatwierdzenie BEZ sklepu = kurier platformy.</summary>
     private async Task<AuthDto> PlatformCourierAsync(string adminToken)
@@ -54,7 +54,8 @@ public sealed class PlatformCourierTests
 
         var mine = await _f.Authed(courier.accessToken).GetFromJsonAsync<List<Mine>>("/api/delivery/mine");
         mine!.Select(m => m.storeId).Should().BeEquivalentTo(new Guid?[] { a.StoreId, b.StoreId });
-        mine.Should().OnlyContain(m => !string.IsNullOrEmpty(m.pickupName) && m.pickupCity == "Testowo" && m.address != null,
+        mine.Should().OnlyContain(m => !string.IsNullOrEmpty(m.pickupName) && m.pickupCity == "Testowo" && m.address != null
+            && m.customerCode != null && m.customerCode.StartsWith("K-"),
             "kurier widzi, skąd odebrać zakupy, i adres klienta przypisanej dostawy");
 
         var cc = _f.Authed(courier.accessToken);

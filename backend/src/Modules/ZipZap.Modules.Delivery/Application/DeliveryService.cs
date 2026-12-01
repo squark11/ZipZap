@@ -41,7 +41,9 @@ public sealed record DriverDeliveryDto(
     string? Address, string? Phone, int ItemCount, bool IsTestOrder,
     DateTime? PickedUpAtUtc, DateTime? DeliveredAtUtc,
     Guid? StoreId = null, string? PickupName = null, string? PickupCity = null, string? PickupAddress = null,
-    int? BagCount = null, DateTime? HandedOverAtUtc = null);
+    int? BagCount = null, DateTime? HandedOverAtUtc = null,
+    // Kod klienta (K-…, bez danych osobowych) i telefon SKLEPU odbioru — do ekranów odbioru i dostawy kuriera.
+    string? CustomerCode = null, string? PickupPhone = null);
 
 public sealed record DeliveryChangeDto(
     string Action, string FromStatus, string ToStatus, Guid? DriverId, Guid? PreviousDriverId,
@@ -139,7 +141,8 @@ public sealed class DeliveryService
                     showContact ? info!.Address : null, showContact ? info!.Phone : null,
                     info?.ItemCount ?? 0, info?.IsTestOrder ?? false, d.PickedUpAtUtc, d.DeliveredAtUtc,
                     d.StoreId, points.GetValueOrDefault(d.StoreId)?.Name, points.GetValueOrDefault(d.StoreId)?.City,
-                    points.GetValueOrDefault(d.StoreId)?.Address, d.BagCount, d.HandedOverAtUtc);
+                    points.GetValueOrDefault(d.StoreId)?.Address, d.BagCount, d.HandedOverAtUtc,
+                    info?.CustomerCode, points.GetValueOrDefault(d.StoreId)?.Phone);
             })
             .ToList();
     }

@@ -53,6 +53,6 @@ public sealed class PickupPointAdapter : IPickupPointProvider
         var ids = storeIds.ToList();
         return await _catalog.Stores.IgnoreQueryFilters().AsNoTracking()
             .Where(s => ids.Contains(s.Id))
-            .ToDictionaryAsync(s => s.Id, s => new PickupPoint(s.Name, s.City, s.Address), ct);
+            .ToDictionaryAsync(s => s.Id, s => new PickupPoint(s.Name, s.City, s.Address, s.Phone), ct);
     }
 }

@@ -115,8 +115,13 @@ const isVerifyPath = (url: string) => url.split(/[?#]/)[0] === '/verify-email';
             @case ('driver') {
               @if (driverDone) {
                 <div class="auth-card">
-                  <h2><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#14b9ba" stroke-width="2.5" style="vertical-align:-4px;margin-right:8px"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.5 2.5L16 9"/></svg>Dziękujemy!</h2>
+                  <h2><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#14b9ba" stroke-width="2.5" style="vertical-align:-4px;margin-right:8px"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.5 2.5L16 9"/></svg>Zgłoszenie przyjęte</h2>
                   <p>{{ driverMsg }}</p>
+                  <ol class="steps">
+                    <li class="on"><b>Zgłoszenie wysłane</b><span>{{ driverSentAt | date:'dd.MM, HH:mm' }}</span></li>
+                    <li><b>Weryfikacja przez Dowózka.pl</b><span>administrator sprawdzi dane i aktywuje konto</span></li>
+                    <li><b>Przypisanie do kursów</b><span>po aktywacji zalogujesz się i zobaczysz swoją trasę</span></li>
+                  </ol>
                   <button class="btn-lg" (click)="setMode('login')">Wróć do logowania</button>
                 </div>
               } @else {
@@ -268,6 +273,7 @@ export class App {
   nip = '';
   confirmPassword = '';
   driverDone = false;
+  driverSentAt: Date | null = null;
   driverMsg = '';
   twoFaToken = '';
   twoFaCode = '';
@@ -367,7 +373,7 @@ export class App {
       email: this.email.trim(), password: this.password, fullName: this.fullName.trim(),
       phone: this.phone.trim() || undefined,
     }).subscribe({
-      next: r => { this.loading = false; this.driverDone = true; this.driverMsg = r.message; },
+      next: r => { this.loading = false; this.driverDone = true; this.driverMsg = r.message; this.driverSentAt = new Date(); },
       error: e => { this.loading = false; this.error = e?.error?.detail ?? 'Nie udało się wysłać zgłoszenia.'; },
     });
   }

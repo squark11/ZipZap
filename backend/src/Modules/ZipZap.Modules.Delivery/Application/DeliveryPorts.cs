@@ -4,7 +4,7 @@ namespace ZipZap.Modules.Delivery.Application;
 public sealed record DriverSummary(Guid Id, string FullName, bool IsPlatformCourier = false);
 
 /// <summary>Miejsce odbioru zakupów (sklep / lokalizacja sieci) — dla kuriera obsługującego wiele sklepów.</summary>
-public sealed record PickupPoint(string Name, string City, string? Address);
+public sealed record PickupPoint(string Name, string City, string? Address, string? Phone = null);
 
 public interface IPickupPointProvider
 {
