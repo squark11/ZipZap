@@ -152,12 +152,6 @@ srows = [
     [strong('Rapacz Market', 'sieć · 4 lokalizacje · Podhale'), pill('Sieć', 'brand'), 'A — dostawa Dowózka.pl', '20,00 zł',
      f'{progress(6, 6, "#15803D")}<div style="font-size: 12.5px; color: {MUTED}; margin-top: 4px">6/6 kroków</div>', pill('Opublikowany', 'success'),
      btn('Otwórz', 'secondary', small=True)],
-    [strong('Lewiatan — Podwawelskie', 'dane demonstracyjne · Kraków'), pill('Sklep', 'neutral'), 'A — dostawa Dowózka.pl', '15,00 zł',
-     f'{progress(5, 6)}<div style="font-size: 12.5px; color: {MUTED}; margin-top: 4px">5/6 kroków</div>', pill('Ukryty', 'neutral'),
-     btn('Otwórz', 'secondary', small=True)],
-    [strong('Rapacz — Rynek', 'dane demonstracyjne · Kraków'), pill('Sklep', 'neutral'), 'A — dostawa Dowózka.pl', '20,00 zł',
-     f'{progress(5, 6)}<div style="font-size: 12.5px; color: {MUTED}; margin-top: 4px">5/6 kroków</div>', pill('Ukryty', 'neutral'),
-     btn('Otwórz', 'secondary', small=True)],
 ]
 a05 = header('Sklepy i sieci', 'Sklep pojedynczy albo sieć z lokalizacjami. Klient widzi witrynę sieci, nie lokalizacje.',
              btn('Zaproś sklep', 'secondary', 'mail', small=True) + btn('Utwórz sklep', 'primary', 'plus', small=True))
