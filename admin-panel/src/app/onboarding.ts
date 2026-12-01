@@ -1,6 +1,7 @@
 import { Component, effect, inject, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { Api, StoreDto } from './api';
 import { StoreQrComponent } from './store-qr';
 
@@ -25,28 +26,72 @@ interface Slot {
     .ok-msg { color:#128040; font-size:13px; font-weight:600; margin-right:6px; }
     h3 { color:#3A3F4B; }
     .support { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+    .eyebrow { font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#6B7280; }
+    .start-grid { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:16px; align-items:start; margin-bottom:16px; }
+    @media (max-width: 1000px) { .start-grid { grid-template-columns:1fr; } }
+    .prog { display:flex; align-items:center; gap:16px; margin-bottom:6px; }
+    .prog .big { font-size:30px; font-weight:700; white-space:nowrap; }
+    .prog .bar { flex:1; height:8px; background:#EEF2F8; border-radius:999px; overflow:hidden; }
+    .prog .bar i { display:block; height:100%; background:var(--zz-orange); }
+    ol.slist { list-style:none; margin:0; padding:0; }
+    .slist li { display:flex; align-items:center; gap:14px; padding:14px 0; border-top:1px solid #EEF0F3; }
+    .slist .num { width:32px; height:32px; border-radius:50%; flex:none; display:grid; place-items:center; font-weight:700; font-size:14px;
+                  border:2px solid #C9D6D6; color:#6B7280; box-sizing:border-box; }
+    .slist .num.on { background:#15803D; border-color:#15803D; color:#fff; }
+    .slist .grow { flex:1; min-width:0; }
+    .okpill { font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; background:#E7F8EE; color:#15803D; white-space:nowrap; }
     .support .code { font-family:'JetBrains Mono',monospace; font-size:22px; font-weight:700; letter-spacing:.14em;
                      color:#0F2A2A; background:#EAF9F9; border:1px solid #BFECEC; border-radius:10px; padding:8px 16px; }
   `],
   template: `
   <div class="page-head">
-    <h1>Start sklepu</h1>
-    <div class="controls">
-      @if (ready?.readyToSell) { <span class="ok-msg">✓ Gotowy do sprzedaży</span> }
-      <button class="btn ghost sm" (click)="load()">Odśwież</button>
-    </div>
+    <div><div class="eyebrow">{{ storeName() }}</div><h1>Start sklepu</h1>
+      <div class="muted" style="font-size:13px">Kroki do pierwszego zamówienia. Postęp widzi też zespół Dowózka.pl.</div></div>
+    <div class="controls"><button class="btn ghost sm" (click)="load()">Odśwież</button></div>
   </div>
 
-  <div class="card pad" style="margin-bottom:16px">
-    <h2 style="font-size:16px;margin:0 0 4px">Kod wsparcia</h2>
-    <p class="muted" style="margin:0 0 12px;font-size:13px">Podaj ten kod, gdy prosisz administratora o pomoc — dopiero on daje mu wgląd w Twój sklep.</p>
-    <div class="support">
-      @if (supportCode) {
-        <span class="code">{{ supportCode }}</span>
-        <button class="btn ghost sm" (click)="copyCode()">{{ copied ? '✓ Skopiowano' : 'Kopiuj' }}</button>
-      } @else {
-        <span class="muted">Ładowanie…</span>
-      }
+  <div class="start-grid">
+    <div class="card pad">
+      @if (ready) {
+        <div class="prog"><span class="big">{{ doneCount() }} z {{ steps().length }}</span>
+          <div class="bar"><i [style.width.%]="steps().length ? doneCount() * 100 / steps().length : 0"></i></div></div>
+        <ol class="slist">
+          @for (s of steps(); track s.key; let i = $index) {
+            <li>
+              <span class="num" [class.on]="s.done">{{ s.done ? '✓' : i + 1 }}</span>
+              <div class="grow"><b>{{ s.label }}</b>@if (!s.required) { <span class="muted" style="font-size:12px"> (opcjonalne)</span> }
+                <div class="muted" style="font-size:12.5px">{{ s.done ? doneText(s) : hint(s) }}</div></div>
+              @if (s.done) { <span class="okpill">Gotowe</span> }
+              @else { <button class="btn sm" [class.primary]="s.required" (click)="go(s)">{{ action(s) }}</button> }
+            </li>
+          }
+        </ol>
+      } @else { <div class="muted">Ładowanie…</div> }
+    </div>
+
+    <div>
+      <div class="card pad" style="margin-bottom:16px">
+        <h2 style="font-size:16px;margin:0 0 6px">Publikacja</h2>
+        @if (published()) {
+          <p style="margin:0;font-size:13.5px;color:#128040;font-weight:600">✓ Sklep jest opublikowany — klienci widzą go w aplikacji.</p>
+        } @else {
+          <p class="muted" style="margin:0;font-size:13px">Po publikacji sklep pojawi się klientom w aplikacji. Wymagane są kroki oznaczone jako
+            obowiązkowe; płatności mogą przyjść później.</p>
+          <button class="btn primary" style="margin-top:12px;width:100%;justify-content:center" [disabled]="publishing || !canPublish()" (click)="publish()">
+            {{ publishing ? 'Publikuję…' : 'Opublikuj sklep' }}</button>
+          @if (!canPublish()) { <p class="muted" style="margin:8px 0 0;font-size:12.5px">Przycisk będzie aktywny po uzupełnieniu wymaganych kroków.</p> }
+        }
+      </div>
+      <div class="card pad" style="margin-bottom:16px">
+        <h2 style="font-size:16px;margin:0 0 6px">Kod wsparcia</h2>
+        <div class="support">
+          @if (supportCode) {
+            <span class="code">{{ supportCode }}</span>
+            <button class="btn ghost sm" (click)="copyCode()">{{ copied ? '✓ Skopiowano' : 'Kopiuj' }}</button>
+          } @else { <span class="muted">Ładowanie…</span> }
+        </div>
+        <p class="muted" style="margin:10px 0 0;font-size:13px">Podaj go zespołowi Dowózka.pl, gdy potrzebujesz pomocy — dopiero on daje wgląd w Twój sklep, bez Twojego hasła.</p>
+      </div>
     </div>
   </div>
 
@@ -57,28 +102,7 @@ interface Slot {
     <app-store-qr [storeId]="storeId()"></app-store-qr>
   </div>
 
-  <div class="card pad" style="margin-bottom:16px">
-    <h2 style="font-size:16px;margin:0 0 10px">Gotowość sklepu</h2>
-    @if (ready) {
-      <div class="steps">
-        @for (s of ready.steps; track s.key) {
-          <div class="step">
-            <span class="mark" [class.on]="s.done">{{ s.done ? '✓' : (s.required ? '!' : '·') }}</span>
-            <div>
-              <b>{{ s.label }}</b> @if (!s.required) { <span class="muted" style="font-size:12px">(opcjonalne)</span> }
-              @if (!s.done) { <div class="muted" style="font-size:12px">{{ s.hint }}</div> }
-            </div>
-          </div>
-        }
-      </div>
-      <div style="margin-top:14px">
-        <button class="btn primary" [disabled]="publishing" (click)="publish()">Opublikuj sklep (Otwarty)</button>
-        @if (!ready.readyToSell) { <span class="muted" style="margin-left:10px">Uzupełnij wymagane kroki (✗), aby przyjmować zamówienia.</span> }
-      </div>
-    } @else { <div class="muted">Ładowanie…</div> }
-  </div>
-
-  <div class="card pad" style="margin-bottom:16px">
+  <div class="card pad" style="margin-bottom:16px" id="profil">
     <div class="page-head" style="margin-bottom:6px">
       <h2 style="font-size:16px;margin:0">Profil sklepu</h2>
       <div class="controls">
@@ -139,7 +163,7 @@ interface Slot {
     }
   </div>
 
-  <div class="card pad">
+  <div class="card pad" id="dostawa">
     <h2 style="font-size:16px;margin:0 0 4px">Dostawa</h2>
     <p class="muted" style="margin:0 0 12px;font-size:13px">Klient wybiera strefę i termin przy zamówieniu — bez nich checkout nie zadziała.</p>
 
@@ -189,6 +213,7 @@ interface Slot {
 })
 export class OnboardingComponent {
   private api = inject(Api);
+  private router = inject(Router);
   storeId = input<string>('');
 
   ready: Readiness | null = null;
@@ -234,6 +259,67 @@ export class OnboardingComponent {
       next: r => this.supportCode = r.supportCode, error: () => this.supportCode = '',
     });
   }
+
+  // ---------- Kroki startu (S01) ----------
+  /** Kroki z serwera bez „publikacji” (ta ma osobną kartę); dla lokalizacji sieci bez logo (wygląd ma witryna). */
+  steps(): ReadyStep[] {
+    return (this.ready?.steps ?? []).filter(s => s.key !== 'published' && !(this.isLocation() && s.key === 'logo'));
+  }
+  doneCount() { return this.steps().filter(s => s.done).length; }
+  published() { return !!this.ready?.steps.find(s => s.key === 'published')?.done; }
+  canPublish() { return this.steps().filter(s => s.required).every(s => s.done); }
+  storeName() { return this.api.node(this.storeId())?.name ?? ''; }
+  /** Witryna sieci: strefy i terminy są w lokalizacjach — tam prowadzi przycisk. */
+  private chainFront() { return !this.isLocation() && this.locations().length > 0; }
+
+  hint(s: ReadyStep): string {
+    switch (s.key) {
+      case 'logo': return 'Logo pokazuje się na karcie sklepu w aplikacji klienta.';
+      case 'location': return 'Współrzędne sklepu — klienci widzą sklepy według odległości.';
+      case 'products': return 'Co najmniej jeden dostępny produkt w ofercie (także import z pliku).';
+      case 'legal': return 'Linki do regulaminu i polityki prywatności — klient akceptuje je przy zamówieniu.';
+      case 'payment': return 'Bramka płatności sklepu. W pilotażu zamówienia są testowe — można podłączyć później.';
+      case 'zone': return this.chainFront() ? 'Strefy dostawy ustawiasz w lokalizacjach sieci.' : 'Obszar dostawy z opłatą i kodami pocztowymi.';
+      case 'slot': return this.chainFront() ? 'Terminy dostaw ustawiasz w lokalizacjach sieci.' : 'Przyszły termin dostawy, który klient wybierze przy zamówieniu.';
+      default: return s.hint;
+    }
+  }
+  doneText(s: ReadyStep): string {
+    switch (s.key) {
+      case 'zone': { const n = this.zones.filter(z => z.isActive).length;
+        return `${n} ${this.pl(n, 'aktywna strefa', 'aktywne strefy', 'aktywnych stref')} · opłata ${this.feeRange()}`; }
+      case 'slot': return `${this.slots.length} ${this.pl(this.slots.length, 'wolny termin', 'wolne terminy', 'wolnych terminów')}, najbliższy ${this.slots[0] ? this.slots[0].date.substring(5).split('-').reverse().join('.') + ' ' + this.slots[0].startTime.substring(0, 5) : ''}`;
+      default: return this.hint(s);
+    }
+  }
+  private pl(n: number, one: string, few: string, many: string) {
+    return n === 1 ? one : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? few : many;
+  }
+  private feeRange() {
+    const f = [...new Set(this.zones.filter(z => z.isActive).map(z => z.deliveryFee))].sort((a, b) => a - b);
+    const t = (n: number) => n.toLocaleString('pl-PL', { minimumFractionDigits: 2 }) + ' zł';
+    return !f.length ? '—' : f.length === 1 ? t(f[0]) : `${t(f[0])}–${t(f[f.length - 1])}`;
+  }
+  action(s: ReadyStep): string {
+    switch (s.key) {
+      case 'products': return 'Dodaj ofertę';
+      case 'legal': return 'Dodaj dokumenty';
+      case 'payment': return 'Później';
+      case 'zone': return this.chainFront() ? 'Lokalizacje' : 'Dodaj strefę';
+      case 'slot': return this.chainFront() ? 'Lokalizacje' : 'Dodaj termin';
+      default: return 'Uzupełnij';
+    }
+  }
+  go(s: ReadyStep) {
+    const route = (path: string) => this.router.navigate([path], { queryParamsHandling: 'preserve' });
+    switch (s.key) {
+      case 'products': route('/catalog'); return;
+      case 'legal': case 'payment': route('/integrations'); return;
+      case 'zone': case 'slot': if (this.chainFront()) { route('/locations'); return; } this.scrollTo('dostawa'); return;
+      default: this.scrollTo('profil');
+    }
+  }
+  private scrollTo(id: string) { document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 
   copyCode() {
     navigator.clipboard?.writeText(this.supportCode).then(() => {
