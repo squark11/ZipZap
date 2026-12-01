@@ -667,3 +667,24 @@ Wszystkie zadania planu (E3-1…E3-10) zrobione: E3-1a, E3-2, E3-3 i E3-1b na `m
 na gałęzi `siec-sklepow` (niewypchniętej), razem z siecią sklepów. Nowej wersji aplikacji **nie wdrożono**. Przed
 wdrożeniem: przegląd Codexa (E3-4 sekcja 0 + kod, E3-5…E3-10, sieć sklepów — po 2026-12-14), test na telefonie
 właściciela, próba pełnego obiegu sklep → kierowca → klient, kopia bazy produkcyjnej i zgoda właściciela.
+
+## Wdrożenie E3-4…E3-10 i sieci sklepów — 2026-12-01 (zgoda właściciela)
+
+Właściciel 2026-12-01: zgoda na próbę pełnego obiegu, kopię bazy produkcyjnej i wdrożenie. **Przegląd Codexa jeszcze się
+nie odbył** (limit konta do 2026-12-14) — wdrożenie przed nim, na wyraźną decyzję właściciela; przegląd zostaje do zrobienia.
+
+| Krok | Wynik |
+|---|---|
+| Kopia bazy produkcyjnej | `Dokumenty\Dowozka-kopie-bazy\neondb-przed-etap3-siec-20261201-004408.dump` (129 256 B, SHA256 `B01B481D…7DBBFD42`, 63 tabele) |
+| Odtworzenie kopii (PostgreSQL 18, lokalnie) | 63 tabele, liczby wierszy identyczne z produkcją |
+| Migracje na kopii (`Catalog_StoreChain`, `Ordering_StoreChainFulfillment`) | wykonane przy starcie nowego API; tylko nowe kolumny + uzupełnienie `FulfillmentStoreId = StoreId` dla istniejącego zamówienia; pozostałe dane bez zmian |
+| Próba pełnego obiegu na kopii (jednorazowe konta, API) | klient-tester składa zamówienie testowe (Rapacz — Rynek, 37,94 zł, tryb test; poniżej minimum 20 zł — poprawnie odrzucone) → sklep: potwierdź, kompletuj, spakowane → dostawa powstaje ze zdarzenia (4,9 s) → operator przydziela kierowcy → kierowca widzi adres, odbiera (klient: „W dostawie"), dostarcza (klient: „Dostarczone", 15,5 s) → 5 powiadomień klienta. Lista „Zamówienia" z nazwą sklepu i terminem |
+| Wypchnięcie | `origin/main` 7e6b51c → `accbffc` (fast-forward, 15 commitów; `git ls-remote` potwierdza) |
+| Serwer (Render) | nowa wersja po ~80 s (`/api/ordering/storefronts/{id}/delivery-options` 404 → 200), `/health/ready` 200; produkcja po wdrożeniu: +1 migracja w Catalog i Ordering, **wszystkie inne tabele bez zmian** (porównanie liczb wierszy) |
+| Projekcje | `POST /api/catalog/admin/resync-projections` → 200, 4 sklepy |
+| Panel (`panel.dowózka.pl`) | zbudowany z `accbffc`, 36 plików przez FTPS (kopia nadpisanych plików w notatniku sesji; serwerowy `.htaccess` nietknięty); na serwerze `main-FPSQKXXT.js` = lokalny build |
+| Aplikacja (`app.dowózka.pl`) | `build-app.ps1 -ConfirmProduction`, 118 plików (wejściowe na końcu), `.htaccess` identyczny z serwerowym, `main.dart.js` na serwerze = lokalny (SHA-256); czysty profil przeglądarki: `/` → plansze powitalne → „Pomiń" → Start z rundami; `/s/demo-rapacz-rynek` — oferta ze zdjęciami |
+
+**Uwagi z produkcji (nie są częścią wdrożenia, czekają na decyzję właściciela):** brak terminów dostawy po 28.11 (`slots: []`
+— zamówienia nie da się złożyć, dopóki sklep/administrator nie doda terminów); strefa „Dostawa" ma opłatę 8,00 zł, a ustalona
+opłata to 9,90 zł; w produkcji są sklepy demonstracyjne (Kraków), nie dane Rapacza z Raby Wyżnej.
