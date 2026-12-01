@@ -26,6 +26,8 @@ const loaders: Record<string, () => Promise<any>> = {
   team:         () => import('./team').then(m => m.TeamComponent),
   drivers:      () => import('./drivers').then(m => m.DriversComponent),
   pickups:      () => import('./pickups').then(m => m.PickupsComponent),
+  today:        () => import('./today').then(m => m.TodayComponent),
+  handover:     () => import('./handover').then(m => m.HandoverComponent),
   stores:       () => import('./stores').then(m => m.StoresComponent),
   feedback:     () => import('./feedback').then(m => m.FeedbackComponent),
   outbox:       () => import('./outbox').then(m => m.OutboxComponent),

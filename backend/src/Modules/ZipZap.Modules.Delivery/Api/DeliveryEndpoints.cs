@@ -104,6 +104,18 @@ public static class DeliveryEndpoints
             .RequireAuthorization("StoreEmployee")
             .WithSummary("Ręczna kolejność przystanków trasy kierowcy w oknie dostawy.");
 
+        group.MapPost("/stores/{storeId:guid}/handover", async (Guid storeId, HandOverInput req, DeliveryService svc,
+            IAuditLogger audit, CancellationToken ct) =>
+        {
+            var result = await svc.HandOverAsync(storeId, req, ct);
+            if (result.IsSuccess)
+                await audit.LogAsync("delivery.handed_over", "delivery_handover", req.DriverId.ToString(), storeId,
+                    new { deliveries = result.Value.Select(d => d.Id) }, ct);
+            return Respond(result);
+        })
+            .RequireAuthorization("StoreEmployee")
+            .WithSummary("Pracownik sklepu potwierdza wydanie spakowanych zamówień przypisanemu kurierowi.");
+
         group.MapGet("/stores/{storeId:guid}/deliveries/{deliveryId:guid}/history", async (Guid storeId, Guid deliveryId,
             DeliveryService svc, CancellationToken ct) =>
             Respond(await svc.HistoryAsync(storeId, deliveryId, ct)))

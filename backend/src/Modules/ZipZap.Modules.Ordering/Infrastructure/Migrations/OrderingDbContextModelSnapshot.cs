@@ -237,6 +237,9 @@ namespace ZipZap.Modules.Ordering.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("BagCount")
+                        .HasColumnType("integer");
+
                     b.Property<decimal>("CommissionAmount")
                         .HasColumnType("numeric(12,2)");
 

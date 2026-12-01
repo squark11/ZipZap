@@ -13,11 +13,11 @@ public sealed record DeliveryDto(
     Guid Id, Guid OrderId, Guid StoreId, Guid? DriverId, string Status,
     DateTime CreatedAtUtc, DateTime? PickedUpAtUtc, DateTime? DeliveredAtUtc,
     DateOnly? DeliveryDate = null, TimeOnly? WindowStart = null, TimeOnly? WindowEnd = null,
-    int? StopSequence = null, int Version = 0)
+    int? StopSequence = null, int Version = 0, int? BagCount = null, DateTime? HandedOverAtUtc = null)
 {
     public static DeliveryDto From(Domain.Delivery d) =>
         new(d.Id, d.OrderId, d.StoreId, d.DriverId, d.Status.ToString(), d.CreatedAtUtc, d.PickedUpAtUtc, d.DeliveredAtUtc,
-            d.DeliveryDate, d.WindowStart, d.WindowEnd, d.StopSequence, d.Version);
+            d.DeliveryDate, d.WindowStart, d.WindowEnd, d.StopSequence, d.Version, d.BagCount, d.HandedOverAtUtc);
 }
 
 /// <summary>Dostawa w widoku operatora sklepu — z adresem i telefonem (operator ma prawo do danych SWOJEGO sklepu).</summary>
@@ -26,7 +26,8 @@ public sealed record BoardDeliveryDto(
     Guid? DriverId, string? DriverName, int? StopSequence, int Version,
     DateOnly? DeliveryDate, TimeOnly? WindowStart, TimeOnly? WindowEnd,
     string? Address, string? Phone, int ItemCount, bool IsTestOrder,
-    DateTime? AssignedAtUtc, DateTime? PickedUpAtUtc, DateTime? DeliveredAtUtc);
+    DateTime? AssignedAtUtc, DateTime? PickedUpAtUtc, DateTime? DeliveredAtUtc,
+    int? BagCount = null, DateTime? HandedOverAtUtc = null);
 
 public sealed record DeliveryBoardDto(IReadOnlyList<BoardDeliveryDto> Deliveries, IReadOnlyList<DriverSummary> Drivers);
 
@@ -39,7 +40,8 @@ public sealed record DriverDeliveryDto(
     DateOnly? DeliveryDate, TimeOnly? WindowStart, TimeOnly? WindowEnd,
     string? Address, string? Phone, int ItemCount, bool IsTestOrder,
     DateTime? PickedUpAtUtc, DateTime? DeliveredAtUtc,
-    Guid? StoreId = null, string? PickupName = null, string? PickupCity = null, string? PickupAddress = null);
+    Guid? StoreId = null, string? PickupName = null, string? PickupCity = null, string? PickupAddress = null,
+    int? BagCount = null, DateTime? HandedOverAtUtc = null);
 
 public sealed record DeliveryChangeDto(
     string Action, string FromStatus, string ToStatus, Guid? DriverId, Guid? PreviousDriverId,
@@ -54,6 +56,8 @@ public sealed record AssignDriverInput(Guid DriverId, int ExpectedVersion);
 public sealed record AdminOverrideInput(string Action, string Reason, int ExpectedVersion);
 public sealed record UnassignDriverInput(int ExpectedVersion);
 public sealed record RouteStopInput(Guid DeliveryId, int ExpectedVersion);
+/// <summary>Wydanie kurierowi: zamówienia (z wersjami widzianymi przez pracownika) przekazane jednemu kurierowi.</summary>
+public sealed record HandOverInput(Guid DriverId, IReadOnlyList<RouteStopInput> Items);
 public sealed record RouteOrderInput(
     Guid DriverId, DateOnly? DeliveryDate, TimeOnly? WindowStart, TimeOnly? WindowEnd, IReadOnlyList<RouteStopInput> Stops);
 
@@ -135,7 +139,7 @@ public sealed class DeliveryService
                     showContact ? info!.Address : null, showContact ? info!.Phone : null,
                     info?.ItemCount ?? 0, info?.IsTestOrder ?? false, d.PickedUpAtUtc, d.DeliveredAtUtc,
                     d.StoreId, points.GetValueOrDefault(d.StoreId)?.Name, points.GetValueOrDefault(d.StoreId)?.City,
-                    points.GetValueOrDefault(d.StoreId)?.Address);
+                    points.GetValueOrDefault(d.StoreId)?.Address, d.BagCount, d.HandedOverAtUtc);
             })
             .ToList();
     }
@@ -286,7 +290,7 @@ public sealed class DeliveryService
             return new BoardDeliveryDto(d.Id, d.OrderId, c?.OrderCode ?? d.OrderId.ToString("N")[..8], c?.CustomerCode ?? "—",
                 d.Status.ToString(), d.DriverId, driverName, d.StopSequence, d.Version,
                 d.DeliveryDate, d.WindowStart, d.WindowEnd, c?.Address, c?.Phone, c?.ItemCount ?? 0, c?.IsTestOrder ?? false,
-                d.AssignedAtUtc, d.PickedUpAtUtc, d.DeliveredAtUtc);
+                d.AssignedAtUtc, d.PickedUpAtUtc, d.DeliveredAtUtc, d.BagCount, d.HandedOverAtUtc);
         }).ToList();
         return new DeliveryBoardDto(rows, drivers);
     }
@@ -373,6 +377,44 @@ public sealed class DeliveryService
         }
         return await SaveAsync(tx, () => (IReadOnlyList<DeliveryDto>)input.Stops
             .Select(s => DeliveryDto.From(byId[s.DeliveryId])).ToList(), ct);
+    }
+
+    /// <summary>
+    /// Pracownik sklepu potwierdza wydanie zakupów przypisanemu kurierowi (P04). Wszystko albo nic: każda pozycja musi
+    /// należeć do sklepu, być przypisana TEMU kurierowi i mieć wersję widzianą przez pracownika — inaczej 409 bez zapisu.
+    /// </summary>
+    public async Task<Result<IReadOnlyList<DeliveryDto>>> HandOverAsync(Guid storeId, HandOverInput input, CancellationToken ct)
+    {
+        if (!await _user.ManagesStoreOrChainAsync(_hierarchy, storeId, ct))
+            return Result.Failure<IReadOnlyList<DeliveryDto>>(Error.Forbidden("Brak dostępu do dostaw tego sklepu."));
+        if (_user.UserId is not Guid by) return Result.Failure<IReadOnlyList<DeliveryDto>>(Error.Unauthorized("Wymagane logowanie."));
+        if (input.Items is null || input.Items.Count == 0)
+            return Result.Failure<IReadOnlyList<DeliveryDto>>(Error.Validation("Zaznacz zamówienia do wydania."));
+        if (input.Items.Select(i => i.DeliveryId).Distinct().Count() != input.Items.Count)
+            return Result.Failure<IReadOnlyList<DeliveryDto>>(Error.Validation("Zamówienie powtarza się na liście."));
+
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        var ids = input.Items.Select(i => i.DeliveryId).ToList();
+        var list = await _db.Deliveries.Where(d => ids.Contains(d.Id) && d.StoreId == storeId).ToListAsync(ct);
+        if (list.Count != ids.Count)
+            return Result.Failure<IReadOnlyList<DeliveryDto>>(Error.NotFound("Część zamówień nie należy do tego sklepu."));
+        var byId = list.ToDictionary(d => d.Id);
+        if (input.Items.Any(i => byId[i.DeliveryId].Version != i.ExpectedVersion))
+            return Stale<IReadOnlyList<DeliveryDto>>();
+        if (list.Any(d => d.DriverId != input.DriverId))
+            return Stale<IReadOnlyList<DeliveryDto>>("Część zamówień jest przypisana innemu kurierowi — odśwież widok.");
+
+        var now = DateTime.UtcNow;
+        try
+        {
+            foreach (var i in input.Items) _db.DeliveryChanges.Add(byId[i.DeliveryId].HandOver(by, _user.Email, now));
+        }
+        catch (DeliveryDomainException ex)
+        {
+            return Result.Failure<IReadOnlyList<DeliveryDto>>(Error.Conflict(ex.Message));
+        }
+        return await SaveAsync(tx, () => (IReadOnlyList<DeliveryDto>)input.Items
+            .Select(i => DeliveryDto.From(byId[i.DeliveryId])).ToList(), ct);
     }
 
     /// <summary>Historia dostawy (kto, kiedy: przypisanie, kolejność, odbiór, dostarczenie) — bez danych klienta.</summary>

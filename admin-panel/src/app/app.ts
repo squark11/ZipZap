@@ -165,6 +165,8 @@ const isVerifyPath = (url: string) => url.split(/[?#]/)[0] === '/verify-email';
                 @case ('orders') { <path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M14 2v6h6M8 13h8M8 17h6"/> }
                 @case ('rounds') { <path d="M6 7h12l-1 14H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/><path d="M9.5 13.5l2 2 3.5-3.5"/> }
                 @case ('deliveries') { <rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/> }
+                @case ('today') { <path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/> }
+                @case ('handover') { <path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/><path d="M7.5 5.5l9 5"/> }
                 @case ('catalog') { <path d="M20 7l-8-4-8 4 8 4 8-4z"/><path d="M4 7v10l8 4 8-4V7"/><path d="M12 11v10"/> }
                 @case ('integrations') { <path d="M9 7H6a3 3 0 0 0 0 6h3M15 7h3a3 3 0 0 1 0 6h-3M8 10h8"/> }
                 @case ('finance') { <rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/> }
@@ -196,7 +198,7 @@ const isVerifyPath = (url: string) => url.split(/[?#]/)[0] === '/verify-email';
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
             <input placeholder="Szukaj zamówień (numer, klient)…" [ngModel]="search" (ngModelChange)="onSearchChange($event)" />
           </div>
-          @if (!api.isAdmin() || api.isStoreStaff() || adminOnStoreSection()) {
+          @if (stores.length && (api.isStoreStaff() || adminOnStoreSection() || (!api.isAdmin() && !api.isDriver()))) {
             <div class="store-select">
               <select [ngModel]="selectedStoreId" (ngModelChange)="onStoreChange($event)">
                 @for (s of stores; track s.id) { <option [value]="s.id">{{ s.parentStoreId ? '↳ ' : '' }}{{ s.name }} — {{ s.city }}</option> }

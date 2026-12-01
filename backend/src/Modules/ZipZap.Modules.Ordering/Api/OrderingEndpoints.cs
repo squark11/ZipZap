@@ -186,12 +186,17 @@ public static class OrderingEndpoints
         // przez moduł Delivery (POST /api/delivery/{id}/pick-up | /delivered).
         MapTransition(group, "confirm", OrderAction.Confirm);
         MapTransition(group, "start-picking", OrderAction.StartPicking);
-        MapTransition(group, "ready", OrderAction.Ready);
+        // „Spakowane — gotowe do odbioru”: opcjonalnie liczba toreb (kurier sprawdza ją przy odbiorze).
+        group.MapPost("/orders/{orderId:guid}/ready", async (Guid orderId, ReadyForPickupRequest? req, OrderingService svc, CancellationToken ct) =>
+                Respond(await svc.ChangeStatusAsync(orderId, OrderAction.Ready, ct, req?.BagCount)))
+            .RequireAuthorization();
         MapTransition(group, "complete", OrderAction.Complete);
         MapTransition(group, "cancel", OrderAction.Cancel);
 
         return app;
     }
+
+    public sealed record ReadyForPickupRequest(int? BagCount);
 
     private static void MapTransition(RouteGroupBuilder group, string path, OrderAction action)
     {

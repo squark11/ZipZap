@@ -35,13 +35,22 @@ public sealed class Delivery : Entity
     public int? StopSequence { get; private set; }
     public Guid? AssignedBy { get; private set; }
 
+    /// <summary>Liczba toreb podana przez sklep przy pakowaniu (null = nie podano).</summary>
+    public int? BagCount { get; private set; }
+
+    /// <summary>Sklep potwierdził wydanie zakupów kurierowi (druga strona to „Odebrano” kuriera).</summary>
+    public DateTime? HandedOverAtUtc { get; private set; }
+    public Guid? HandedOverBy { get; private set; }
+
     /// <summary>Wersja widziana przez operatora/kierowcę — zapis ze starszą wersją jest odrzucany.</summary>
     public int Version { get; private set; }
 
     private Delivery() { } // EF
 
-    public Delivery(Guid orderId, Guid storeId, DateOnly? deliveryDate = null, TimeOnly? windowStart = null, TimeOnly? windowEnd = null)
+    public Delivery(Guid orderId, Guid storeId, DateOnly? deliveryDate = null, TimeOnly? windowStart = null, TimeOnly? windowEnd = null,
+        int? bagCount = null)
     {
+        BagCount = bagCount;
         OrderId = orderId;
         StoreId = storeId;
         Status = DeliveryStatus.AvailableForPickup;
@@ -64,6 +73,7 @@ public sealed class Delivery : Entity
             throw new DeliveryDomainException("Dostawę można przypisać tylko przed odbiorem przez kierowcę.");
         var previous = DriverId;
         var from = Status;
+        if (previous != driverId) { HandedOverAtUtc = null; HandedOverBy = null; } // wydanie dotyczyło innego kuriera
         DriverId = driverId;
         Status = DeliveryStatus.Assigned;
         AssignedAtUtc = nowUtc;
@@ -79,6 +89,8 @@ public sealed class Delivery : Entity
             throw new DeliveryDomainException("Przypisanie można zdjąć tylko przed odbiorem przez kierowcę.");
         var previous = DriverId;
         DriverId = null;
+        HandedOverAtUtc = null;
+        HandedOverBy = null;
         Status = DeliveryStatus.AvailableForPickup;
         AssignedAtUtc = null;
         AssignedBy = null;
@@ -94,6 +106,21 @@ public sealed class Delivery : Entity
         if (stopSequence < 1) throw new DeliveryDomainException("Numer przystanku musi być dodatni.");
         StopSequence = stopSequence;
         return Changed(DeliveryChange.Reordered, Status, DriverId, by, byLabel, nowUtc);
+    }
+
+    /// <summary>
+    /// Sklep potwierdza wydanie zakupów przypisanemu kurierowi. Status się nie zmienia — odbiór potwierdza kurier
+    /// („Odebrano”); obie strony zostają w historii, sklep widzi godzinę wydania.
+    /// </summary>
+    public DeliveryChange HandOver(Guid by, string? byLabel, DateTime nowUtc)
+    {
+        if (Status is not (DeliveryStatus.Assigned or DeliveryStatus.InTransit) || DriverId is null)
+            throw new DeliveryDomainException("Wydać można tylko zamówienie przypisane kurierowi (przed dostarczeniem).");
+        if (HandedOverAtUtc is not null)
+            throw new DeliveryDomainException("Wydanie tego zamówienia jest już potwierdzone.");
+        HandedOverAtUtc = nowUtc;
+        HandedOverBy = by;
+        return Changed(DeliveryChange.HandedOver, Status, DriverId, by, byLabel, nowUtc);
     }
 
     public DeliveryChange MarkPickedUp(Guid by, string? byLabel, DateTime nowUtc)
@@ -152,6 +179,7 @@ public sealed class DeliveryChange : Entity
     public const string Assigned = "assigned";
     public const string Unassigned = "unassigned";
     public const string Reordered = "reordered";
+    public const string HandedOver = "handed_over";
     public const string PickedUp = "picked_up";
     public const string Delivered = "delivered";
     public const string OverridePickedUp = "override_picked_up";

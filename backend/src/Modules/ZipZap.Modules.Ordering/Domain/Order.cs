@@ -128,7 +128,18 @@ public sealed class Order : AggregateRoot
 
     public void Confirm(Guid? by = null) => ChangeStatus(OrderStatus.Confirmed, by);
     public void StartPicking(Guid? by = null) => ChangeStatus(OrderStatus.Picking, by);
-    public void MarkReadyForPickup(Guid? by = null) => ChangeStatus(OrderStatus.ReadyForPickup, by);
+    /// <summary>Liczba toreb spakowanego zamówienia (pracownik przy „Spakowane”); kurier sprawdza ją przy odbiorze.</summary>
+    public int? BagCount { get; private set; }
+
+    public const int MaxBags = 30;
+
+    public void MarkReadyForPickup(Guid? by = null, int? bagCount = null)
+    {
+        if (bagCount is < 1 or > MaxBags)
+            throw new OrderingDomainException($"Liczba toreb musi mieścić się w przedziale 1–{MaxBags}.");
+        ChangeStatus(OrderStatus.ReadyForPickup, by);
+        if (bagCount is not null) BagCount = bagCount;
+    }
     public void PickUp(Guid? by = null) => ChangeStatus(OrderStatus.InDelivery, by);
     public void MarkDelivered(Guid? by = null) => ChangeStatus(OrderStatus.Delivered, by);
     public void Complete(Guid? by = null) => ChangeStatus(OrderStatus.Completed, by);

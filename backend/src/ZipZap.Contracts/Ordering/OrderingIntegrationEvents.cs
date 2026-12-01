@@ -21,7 +21,7 @@ public sealed record OrderPlaced(
 public sealed record OrderReadyForPickup(
     Guid OrderId, Guid StoreId,
     DateOnly? DeliveryDate = null, TimeOnly? WindowStart = null, TimeOnly? WindowEnd = null,
-    Guid? FulfillmentStoreId = null) : IntegrationEvent;
+    Guid? FulfillmentStoreId = null, int? BagCount = null) : IntegrationEvent;
 
 public sealed record OrderPickedUp(Guid OrderId, Guid StoreId) : IntegrationEvent;
 

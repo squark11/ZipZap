@@ -47,7 +47,8 @@ public sealed record OrderDto(
     Guid DeliveryZoneId, Guid TimeSlotId, string DeliveryAddress, string ContactPhone, DateTime PlacedAtUtc,
     IReadOnlyList<OrderItemDto> Items, IReadOnlyList<OrderStatusChangeDto> History,
     DateOnly? DeliveryDate = null, TimeOnly? DeliveryStartTime = null, TimeOnly? DeliveryEndTime = null,
-    string PaymentMode = "online", PurchasingRoundInfo? PurchasingRound = null, string? StoreName = null)
+    string PaymentMode = "online", PurchasingRoundInfo? PurchasingRound = null, string? StoreName = null,
+    int? BagCount = null)
 {
     /// <summary>
     /// Mapuje zamówienie; gdy podano slot — dołącza okno dostawy, gdy rundę — rundę zakupową, gdy nazwę — nazwę
@@ -60,7 +61,7 @@ public sealed record OrderDto(
             o.Items.Select(OrderItemDto.From).ToList(),
             o.History.OrderBy(h => h.ChangedAtUtc).Select(OrderStatusChangeDto.From).ToList(),
             slot?.Date, slot?.StartTime, slot?.EndTime,
-            o.PaymentMode, round, storeName);
+            o.PaymentMode, round, storeName, o.BagCount);
 }
 
 public sealed record DeliveryZoneDto(Guid Id, Guid StoreId, string Name, decimal DeliveryFee, bool IsActive)

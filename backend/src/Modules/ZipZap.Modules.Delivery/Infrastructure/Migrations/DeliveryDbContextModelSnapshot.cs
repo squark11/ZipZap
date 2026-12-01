@@ -81,6 +81,9 @@ namespace ZipZap.Modules.Delivery.Infrastructure.Migrations
                     b.Property<Guid?>("AssignedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("BagCount")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -91,6 +94,12 @@ namespace ZipZap.Modules.Delivery.Infrastructure.Migrations
                         .HasColumnType("date");
 
                     b.Property<Guid?>("DriverId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("HandedOverAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("HandedOverBy")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("OrderId")

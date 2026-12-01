@@ -14,7 +14,7 @@ export type PanelRole = 'Admin' | 'StoreAdmin' | 'StoreEmployee' | 'Driver' | 'C
 export type PanelTab =
   | 'onboarding' | 'dashboard' | 'orders' | 'rounds' | 'deliveries' | 'catalog'
   | 'integrations' | 'team' | 'drivers' | 'driver-home' | 'finance' | 'stores' | 'feedback' | 'settings'
-  | 'admin-home' | 'users' | 'invoices' | 'support' | 'compliance' | 'outbox' | 'platform-categories' | 'pickups';
+  | 'admin-home' | 'users' | 'invoices' | 'support' | 'compliance' | 'outbox' | 'platform-categories' | 'pickups' | 'today' | 'handover';
 
 export interface PanelModule {
   id: PanelTab;
@@ -47,11 +47,14 @@ export const PANEL_MODULES: readonly PanelModule[] = [
 
   // Administrator sklepu (właściciel) — narzędzia do prowadzenia sklepu
   { id: 'onboarding',   label: 'Start',        icon: 'start',        roles: ['StoreAdmin'],       storeScoped: true },
+  // Pracownik sklepu na telefonie: Dziś (runda, potwierdzanie, pakowanie) i Wydania (wydanie kurierowi).
+  { id: 'today',        label: 'Dziś',         icon: 'today',        roles: ['StoreAdmin', 'StoreEmployee'], storeScoped: true },
   { id: 'dashboard',    label: 'Pulpit',       icon: 'dashboard',    roles: ['StoreAdmin', 'StoreEmployee'], storeScoped: true },
   { id: 'orders',       label: 'Zamówienia',   icon: 'orders',       roles: ['StoreAdmin', 'StoreEmployee'], storeScoped: true },
   // Rundy zakupowe: lista zakupów + kompletacja. Admin serwisu też (z przełącznikiem sklepu); kierowca — nie.
   { id: 'rounds',       label: 'Zakupy (rundy)', icon: 'rounds',     roles: ['StoreAdmin', 'StoreEmployee', 'Admin'], storeScoped: true },
   // Dostawy: przydział kierowców i kolejność tras (operator sklepu; admin — z przełącznikiem sklepu).
+  { id: 'handover',     label: 'Wydania',      icon: 'handover',     roles: ['StoreAdmin', 'StoreEmployee'], storeScoped: true },
   { id: 'deliveries',   label: 'Dostawy',      icon: 'deliveries',   roles: ['StoreAdmin', 'StoreEmployee', 'Admin'], storeScoped: true },
   // Zarządzanie sklepem — tylko administrator sklepu (pracownik obsługuje zamówienia, nie zmienia sklepu).
   { id: 'catalog',      label: 'Oferta',       icon: 'catalog',      roles: ['StoreAdmin'],       storeScoped: true },

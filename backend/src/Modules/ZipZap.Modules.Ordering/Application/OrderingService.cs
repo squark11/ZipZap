@@ -622,13 +622,16 @@ public sealed class OrderingService
         };
     }
 
-    public async Task<Result<StoreOrderDto>> ChangeStatusAsync(Guid orderId, OrderAction action, CancellationToken ct)
+    public async Task<Result<StoreOrderDto>> ChangeStatusAsync(Guid orderId, OrderAction action, CancellationToken ct,
+        int? bagCount = null)
     {
         var order = await LoadOrderAsync(orderId, ct);
         if (order is null) return Error.NotFound("Zamówienie nie istnieje.");
 
         var authorize = await AuthorizeAsync(action, order, ct);
         if (authorize.IsFailure) return authorize.Error;
+        if (bagCount is < 1 or > Order.MaxBags)
+            return Error.Validation($"Liczba toreb musi mieścić się w przedziale 1–{Order.MaxBags}.");
 
         var by = _user.UserId;
         try
@@ -637,7 +640,7 @@ public sealed class OrderingService
             {
                 case OrderAction.Confirm: order.Confirm(by); break;
                 case OrderAction.StartPicking: order.StartPicking(by); break;
-                case OrderAction.Ready: order.MarkReadyForPickup(by); break;
+                case OrderAction.Ready: order.MarkReadyForPickup(by, bagCount); break;
                 case OrderAction.PickUp: order.PickUp(by); break;
                 case OrderAction.Delivered: order.MarkDelivered(by); break;
                 case OrderAction.Complete: order.Complete(by); break;
@@ -748,7 +751,7 @@ public sealed class OrderingService
         {
             case OrderAction.Ready:
                 _db.AddOutboxMessage(new OrderReadyForPickup(order.Id, order.StoreId,
-                    slot?.Date, slot?.StartTime, slot?.EndTime, order.FulfillmentStoreId), _events);
+                    slot?.Date, slot?.StartTime, slot?.EndTime, order.FulfillmentStoreId, order.BagCount), _events);
                 break;
             case OrderAction.PickUp:
                 _db.AddOutboxMessage(new OrderPickedUp(order.Id, order.StoreId), _events);

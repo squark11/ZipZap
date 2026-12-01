@@ -10,6 +10,7 @@ export interface BoardDelivery {
   deliveryDate?: string; windowStart?: string; windowEnd?: string;
   address?: string; phone?: string; itemCount: number; isTestOrder: boolean;
   assignedAtUtc?: string; pickedUpAtUtc?: string; deliveredAtUtc?: string;
+  bagCount?: number; handedOverAtUtc?: string;
 }
 interface Driver { id: string; fullName: string; isPlatformCourier?: boolean; }
 interface Board { deliveries: BoardDelivery[]; drivers: Driver[]; }
@@ -116,7 +117,7 @@ const ACTION: Record<string, string> = {
             <div class="stop">
               <span class="no">{{ r.dirty ? i + 1 : (d.stopSequence ?? i + 1) }}</span>
               <div><span class="code">#{{ d.orderCode }}</span> <span class="pill" [attr.data-status]="pillStatus(d.status)">{{ label(d.status) }}</span>
-                <div class="sub">{{ d.itemCount }} poz. @if (d.isTestOrder) { <span class="badge-test">testowe</span> }</div></div>
+                <div class="sub">{{ d.itemCount }} poz.@if (d.bagCount) { · {{ d.bagCount }} torb. }@if (d.handedOverAtUtc) { · wydano {{ d.handedOverAtUtc | date:'HH:mm' }} } @if (d.isTestOrder) { <span class="badge-test">testowe</span> }</div></div>
               <div>{{ d.address || '—' }} <div class="sub"><a [href]="tel(d.phone)">{{ d.phone }}</a></div></div>
               <div class="acts">
                 <button class="btn ghost sm" [disabled]="i === 0" (click)="move(r, i, -1)" [attr.aria-label]="'Wyżej: #' + d.orderCode">↑</button>

@@ -11,6 +11,8 @@ interface MyDelivery {
   pickedUpAtUtc?: string; deliveredAtUtc?: string;
   /** Skąd odebrać zakupy — kurier Dowózka.pl obsługuje wiele sklepów. */
   storeId?: string; pickupName?: string; pickupCity?: string; pickupAddress?: string;
+  /** Liczba toreb ze sklepu (sprawdź przy odbiorze) i godzina wydania przez sklep. */
+  bagCount?: number; handedOverAtUtc?: string;
 }
 interface Group { key: string; label: string; stops: MyDelivery[]; }
 
@@ -59,6 +61,8 @@ interface Group { key: string; label: string; stops: MyDelivery[]; }
               @if (d.pickupName && d.status === 'Assigned') { <div class="pick">Odbierz: <b>{{ d.pickupName }}</b> · {{ pickupLine(d) }}</div> }
               <div class="addr">{{ d.address }}</div>
               <div class="sub"><span class="code">#{{ d.orderCode }}</span> · {{ d.itemCount }} poz. ·
+                @if (d.bagCount) { <b>{{ bags(d.bagCount) }}</b> · }
+                @if (d.handedOverAtUtc && d.status === 'Assigned') { sklep wydał {{ d.handedOverAtUtc | date:'HH:mm' }} · }
                 <a [href]="tel(d.phone)">{{ d.phone }}</a>
                 @if (d.isTestOrder) { · <span class="badge-test">testowe — bez pobierania płatności</span> }</div>
             </div>
@@ -136,4 +140,8 @@ export class DriverHomeComponent implements OnInit {
   }
 
   tel(p?: string) { return telHref(p); }
+
+  bags(n: number) {
+    return n === 1 ? '1 torba' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? `${n} torby` : `${n} toreb`;
+  }
 }
