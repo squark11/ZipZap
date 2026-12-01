@@ -66,7 +66,7 @@ export const PANEL_MODULES: readonly PanelModule[] = [
   // Właściciel: wszystkie lokalizacje sieci (kody, opłata, priorytet, pracownicy, terminy) w jednym miejscu.
   { id: 'locations',    label: 'Lokalizacje i dostawa', icon: 'stores', roles: ['StoreAdmin'],     storeScoped: true },
   { id: 'catalog',      label: 'Oferta',       icon: 'catalog',      roles: ['StoreAdmin'],       storeScoped: true },
-  { id: 'integrations', label: 'Integracje',   icon: 'integrations', roles: ['StoreAdmin'],       storeScoped: true },
+  { id: 'integrations', label: 'Płatności i dokumenty', icon: 'integrations', roles: ['StoreAdmin'],       storeScoped: true },
   { id: 'finance',      label: 'Rozliczenia',  icon: 'finance',      roles: ['StoreAdmin'],       storeScoped: true },
   { id: 'team',         label: 'Zespół',       icon: 'team',         roles: ['StoreAdmin'],       storeScoped: true },
 ];
