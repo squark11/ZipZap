@@ -85,7 +85,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       child: CircularProgressIndicator(strokeWidth: 2, color: context.zz.onBrand),
     );
     return Scaffold(
-      appBar: AppBar(title: const Text('Odzyskiwanie hasła')),
+      appBar: AppBar(
+        leading: const ZzBackOrClose(fallback: '/login'),
+        title: const Text('Odzyskiwanie hasła'),
+      ),
       body: sentTo != null
           ? ZzAuthLayout(
               key: const ValueKey('forgot-sent'),

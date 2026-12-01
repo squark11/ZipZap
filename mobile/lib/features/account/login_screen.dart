@@ -95,7 +95,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final captchaEnabled = config?.captchaEnabled ?? false;
     final p = context.zz;
     return Scaffold(
-      appBar: AppBar(title: Text(_register ? 'Rejestracja' : 'Logowanie')),
+      appBar: AppBar(leading: const ZzBackOrClose(), title: Text(_register ? 'Rejestracja' : 'Logowanie')),
       body: AutofillGroup(
         child: ZzAuthLayout(
           title: _register ? 'Załóż konto' : 'Zaloguj się',

@@ -77,7 +77,7 @@ class _FeedbackScreenState extends ConsumerState<FeedbackScreen> {
     final config = ref.watch(publicConfigProvider).valueOrNull;
     final captchaEnabled = config?.captchaEnabled ?? false;
     return Scaffold(
-      appBar: AppBar(title: const Text('Zgłoś uwagę')),
+      appBar: AppBar(leading: const ZzBackOrClose(), title: const Text('Zgłoś uwagę')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(ZzSpace.screen, ZzSpace.sm, ZzSpace.screen, ZzSpace.xxl),
         children: [

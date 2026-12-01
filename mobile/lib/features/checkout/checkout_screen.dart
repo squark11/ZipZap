@@ -318,7 +318,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final title = testMode ? 'Dostawa' : 'Dostawa i płatność';
     if (c == null || c.items.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: Text(title)),
+        appBar: AppBar(
+          leading: const ZzBackOrClose(fallback: '/cart'),
+          title: Text(title),
+        ),
         // Po odświeżeniu strony koszyk jest jeszcze odtwarzany — nie pokazujemy wtedy „pustego koszyka".
         body: cart.restoring && c == null
             ? const LoadingView(label: 'Wczytywanie koszyka…')
@@ -376,7 +379,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         if (!didPop && _step > 1 && !_locked) _goTo(_step - 1);
       },
       child: Scaffold(
-        appBar: AppBar(title: Text(title)),
+        appBar: AppBar(
+          leading: const ZzBackOrClose(fallback: '/cart'),
+          title: Text(title),
+        ),
         body: ZzPage(
           child: Column(
             children: [

@@ -34,7 +34,10 @@ class NotificationsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final items = ref.watch(notificationsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Powiadomienia')),
+      appBar: AppBar(
+        leading: const ZzBackOrClose(fallback: '/account'),
+        title: const Text('Powiadomienia'),
+      ),
       body: items.when(
         skipLoadingOnRefresh: true,
         loading: () => const LoadingView(),

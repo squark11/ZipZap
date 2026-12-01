@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_exception.dart';
 import '../../core/providers.dart';
@@ -112,14 +111,8 @@ class _OrderTrackScreenState extends ConsumerState<OrderTrackScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canPop = GoRouter.of(context).canPop();
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Zamówienie'),
-        leading: canPop
-            ? const BackButton()
-            : IconButton(icon: const Icon(Icons.close), tooltip: 'Zamknij', onPressed: () => context.go('/stores')),
-      ),
+      appBar: AppBar(title: const Text('Zamówienie'), leading: const ZzBackOrClose()),
       body: _loading
           ? const LoadingView()
           : _order == null

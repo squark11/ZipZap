@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../theme/zz_theme.dart';
 
@@ -36,4 +37,19 @@ class ZzPage extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Lewy przycisk paska ekranu pełnoekranowego: „wstecz", gdy jest dokąd wrócić; w przeciwnym razie „zamknij" →
+/// [fallback]. Ekran otwarty z linku, po odświeżeniu strony albo przez przekierowanie (np. logowanie przed
+/// „Zamówieniami") nie ma nic pod spodem — bez tego klient nie miał jak z niego wyjść.
+class ZzBackOrClose extends StatelessWidget {
+  final String fallback;
+  const ZzBackOrClose({super.key, this.fallback = '/stores'});
+
+  @override
+  Widget build(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
+    if (router == null || router.canPop()) return const BackButton();
+    return IconButton(icon: const Icon(Icons.close), tooltip: 'Zamknij', onPressed: () => context.go(fallback));
+  }
 }

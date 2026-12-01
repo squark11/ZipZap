@@ -65,6 +65,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: const ZzBackOrClose(fallback: '/account'),
         title: const Text('Zmiana hasła'),
         actions: [
           IconButton(

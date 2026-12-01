@@ -24,7 +24,10 @@ class AddressesScreen extends ConsumerWidget {
     final addresses = ref.watch(addressesProvider);
     final hasList = addresses.valueOrNull?.isNotEmpty ?? false;
     return Scaffold(
-      appBar: AppBar(title: const Text('Moje adresy')),
+      appBar: AppBar(
+        leading: const ZzBackOrClose(fallback: '/account'),
+        title: const Text('Moje adresy'),
+      ),
       floatingActionButton: hasList
           ? FloatingActionButton.extended(
               backgroundColor: context.zz.brandStrong,

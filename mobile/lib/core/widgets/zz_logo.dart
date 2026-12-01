@@ -35,7 +35,9 @@ class ZzLogo extends StatelessWidget {
                 const TextSpan(text: 'Dowózka'),
                 TextSpan(
                   text: '.pl',
-                  style: TextStyle(color: mono ? (wordmarkColor ?? Colors.white) : context.zz.brandStrong),
+                  style: TextStyle(
+                    color: mono ? (wordmarkColor ?? Colors.white) : ZzColors.brand,
+                  ), // „.pl" jak w brand/dowozka-logo.svg
                 ),
               ],
             ),
