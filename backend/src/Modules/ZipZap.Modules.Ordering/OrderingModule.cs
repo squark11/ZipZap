@@ -33,6 +33,7 @@ public static class OrderingModule
         services.AddScoped<PurchasingRoundService>();
         services.AddScoped<RoundPickingService>();
         services.AddScoped<OrderDeliveryInfoQuery>(); // tylko dla adaptera portu modułu dostaw (host)
+        services.AddScoped<OrderStatsQuery>(); // rozliczenia administratora (host, endpoint Admin)
         services.AddScoped<OrderingService>();
         services.AddScoped<FulfillmentRouter>();
 

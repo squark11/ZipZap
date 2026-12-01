@@ -36,7 +36,7 @@ export const PANEL_MODULES: readonly PanelModule[] = [
   { id: 'admin-home',   label: 'Statystyki',   icon: 'stats',        roles: ['Admin'],            storeScoped: false },
   { id: 'stores',       label: 'Sklepy',       icon: 'stores',       roles: ['Admin'],            storeScoped: false },
   { id: 'users',        label: 'Użytkownicy',  icon: 'users',        roles: ['Admin'],            storeScoped: false },
-  { id: 'invoices',     label: 'Faktury',      icon: 'finance',      roles: ['Admin'],            storeScoped: false },
+  { id: 'invoices',     label: 'Rozliczenia',      icon: 'finance',      roles: ['Admin'],            storeScoped: false },
   // Odbiory zakupów ze wszystkich sklepów przez kurierów Dowózka.pl (Driver bez sklepu).
   { id: 'pickups',      label: 'Odbiory i trasy', icon: 'deliveries', roles: ['Admin'],         storeScoped: false },
   // Widok sieci sklepów (otwierany z „Sklepy”, ?chain=<id witryny>).

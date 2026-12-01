@@ -8,6 +8,8 @@ import { ConfigModalComponent } from './config-modal';
 interface InvoiceRow {
   storeId: string; storeName: string; city: string; isActive: boolean;
   plan: string; basis: string; orderCount: number; total: number;
+  /** Zamówienia testowe pilotażu (bez opłat), lokalizacje sieci, prowizja sklepu (plan B). */
+  testOrders?: number; locations?: number; commissionRate?: number;
 }
 interface InvoicesResp {
   period: string; currency: string; unitFee: number; grandTotal: number; stores: InvoiceRow[];
@@ -18,41 +20,47 @@ interface InvoicesResp {
   imports: [CommonModule, FormsModule, ConfigModalComponent, RouterLink],
   template: `
   <div class="page-head">
-    <h1>Faktury</h1>
+    <div><h1>Rozliczenia</h1><div class="muted" style="font-size:13px">Faktury Dowózka.pl dla sklepów — klienci płacą bezpośrednio sklepom.</div></div>
     <div class="controls">
-      <input type="month" [(ngModel)]="month" (ngModelChange)="load()" />
+      <label class="muted" for="im" style="font-size:12px">Miesiąc</label>
+      <input id="im" type="month" [(ngModel)]="month" (ngModelChange)="load()" />
+      <button class="btn ghost sm" [disabled]="!data" (click)="exportCsv()">Eksportuj CSV</button>
       <button class="btn ghost sm" (click)="load()">Odśwież</button>
     </div>
   </div>
 
   @if (data) {
     <div class="sum">
-      <div><span class="muted">Miesiąc</span><b>{{ data.period }}</b></div>
-      <div><span class="muted">Suma faktur (ZipZap → sklepy)</span><b>{{ data.grandTotal | number:'1.2-2' }} {{ data.currency }}</b></div>
-      <div><span class="muted">Opłata za dostawę (plan A)</span><b>{{ data.unitFee | number:'1.2-2' }} {{ data.currency }}</b></div>
+      <div><span class="muted">Rozliczane zamówienia</span><b>{{ sum('orderCount') }}</b><small class="muted">{{ monthLabel() }}</small></div>
+      <div><span class="muted">Zamówienia testowe</span><b>{{ sum('testOrders') }}</b><small class="muted">pilotaż W1 — bez opłat</small></div>
+      <div><span class="muted">Do zafakturowania</span><b>{{ data.grandTotal | number:'1.2-2' }} {{ data.currency }}</b><small class="muted">{{ monthLabel() }}</small></div>
     </div>
 
     <div class="card">
       <table>
-        <thead><tr><th>Sklep</th><th>Plan</th><th>Podstawa</th><th class="right">Zamówień</th><th class="right">Kwota</th></tr></thead>
+        <thead><tr><th>Sklep</th><th>Plan</th><th class="right">Rozliczane</th><th class="right">Testowe</th><th>Stawka</th><th class="right">Kwota</th><th>Stan</th></tr></thead>
         <tbody>
           @for (r of data.stores; track r.storeId) {
             <tr class="clickable" (click)="open(r)">
               <td>
-                <strong>{{ r.storeName }}</strong> <span class="muted">— {{ r.city }}</span>
-                @if (!r.isActive) { <span class="pill" data-status="Cancelled" style="margin-left:6px">nieaktywny</span> }
+                <strong>{{ r.storeName }}</strong>
+                <div class="muted" style="font-size:12px">{{ r.locations ? ('sieć · ' + r.locations + ' ' + loc(r.locations)) : r.city }}</div>
+                @if (!r.isActive) { <span class="pill" data-status="Cancelled">ukryty</span> }
               </td>
-              <td><span class="pill" [attr.data-status]="r.plan === 'A' ? 'Processing' : 'Completed'">Plan {{ r.plan }}</span></td>
-              <td class="muted">{{ r.basis === 'delivery' ? 'dostawa ZipZap' : 'prowizja' }}</td>
+              <td>{{ r.plan === 'A' ? 'A — dostawa Dowózka.pl' : 'B — prowizja' }}</td>
               <td class="right">{{ r.orderCount }}</td>
+              <td class="right">{{ r.testOrders ?? 0 }}</td>
+              <td>{{ rate(r) }}</td>
               <td class="right"><b>{{ r.total | number:'1.2-2' }} {{ data.currency }}</b></td>
+              <td><span class="pill" [attr.data-status]="state(r).tone">{{ state(r).label }}</span></td>
             </tr>
           }
-          @if (data.stores.length === 0) { <tr><td colspan="5" class="muted pad">Brak sklepów.</td></tr> }
+          @if (data.stores.length === 0) { <tr><td colspan="7" class="muted pad">Brak sklepów.</td></tr> }
         </tbody>
       </table>
     </div>
-    <p class="note">Plan <b>A</b> = liczba dostaw × stała opłata za dostawę; Plan <b>B</b> = suma prowizji. Klient płaci bramką sklepu — Dowózka.pl fakturuje sklep za usługę (nie jest płatnikiem).</p>
+    <p class="note">Plan <b>A</b>: Dowózka.pl dowozi, sklep płaci stałą kwotę za dostarczone zamówienie. Plan <b>B</b>: sklep dowozi sam, Dowózka.pl pobiera prowizję.
+      Zamówienia testowe pilotażu nie są rozliczane. Klient płaci bramką sklepu — Dowózka.pl fakturuje sklep za usługę (nie jest płatnikiem).</p>
   } @else {
     <p class="muted">Ładowanie faktur…</p>
   }
@@ -95,7 +103,7 @@ interface InvoicesResp {
     input[type=month]:focus{ outline:none; border-color:#14B9BA; }
     .sum{ display:flex; flex-wrap:wrap; gap:14px; margin-bottom:16px; }
     .sum>div{ background:#fff; border:1px solid #E5E7EB; border-radius:12px; padding:14px 18px; display:flex; flex-direction:column; min-width:190px; }
-    .sum span{ font-size:12px; } .sum b{ font-size:20px; color:#0F2A2A; }
+    .sum span{ font-size:12px; } .sum b{ font-size:20px; color:#0F2A2A; } .sum small{ font-size:12px; }
     .right{ text-align:right; }
     .note{ margin-top:14px; background:#F1F3F5; color:#6B7280; padding:10px 12px; border-radius:8px; font-size:13px; }
     tr.clickable{ cursor:pointer; }
@@ -125,6 +133,42 @@ export class InvoicesComponent implements OnInit {
       next: d => this.data = d,
       error: () => this.data = null,
     });
+  }
+
+  sum(k: 'orderCount' | 'testOrders') { return (this.data?.stores ?? []).reduce((s, r) => s + (r[k] ?? 0), 0); }
+  monthLabel() {
+    const [y, m] = (this.data?.period ?? this.month).split('-').map(Number);
+    return new Date(y, m - 1, 1).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' });
+  }
+  loc(n: number) { return n === 1 ? 'lokalizacja' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? 'lokalizacje' : 'lokalizacji'; }
+  rate(r: InvoiceRow) {
+    if (!this.data) return '—';
+    return r.plan === 'A'
+      ? `${this.data.unitFee.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} ${this.data.currency} / dostawa`
+      : `${((r.commissionRate ?? 0) * 100).toLocaleString('pl-PL', { maximumFractionDigits: 1 })}% prowizji`;
+  }
+  /** Stan rozliczenia za miesiąc: kwota do faktury, sam pilotaż (testowe, bez opłat) albo brak zamówień. */
+  state(r: InvoiceRow): { label: string; tone: string } {
+    if (r.total > 0) return { label: 'Do zafakturowania', tone: 'Placed' };
+    if ((r.testOrders ?? 0) > 0) return { label: 'Pilotaż — nie rozliczamy', tone: 'Picking' };
+    return { label: 'Brak zamówień', tone: '' };
+  }
+
+  /** CSV dla księgowości (separator „;”, przecinek dziesiętny — Excel w polskich ustawieniach). */
+  exportCsv() {
+    if (!this.data) return;
+    const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const n = (v: number) => v.toFixed(2).replace('.', ',');
+    const head = ['Miesiąc', 'Sklep', 'Miasto', 'Lokalizacje', 'Plan', 'Rozliczane', 'Testowe', 'Stawka', 'Kwota', 'Waluta', 'Stan'];
+    const lines = [head.join(';')];
+    for (const r of this.data.stores) {
+      lines.push([this.data.period, q(r.storeName), q(r.city), r.locations ?? 0, r.plan, r.orderCount, r.testOrders ?? 0,
+        q(this.rate(r)), n(r.total), this.data.currency, q(this.state(r).label)].join(';'));
+    }
+    const blob = new Blob([String.fromCharCode(0xFEFF) + lines.join(String.fromCharCode(13, 10))], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `rozliczenia-${this.data.period}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   open(r: InvoiceRow) {

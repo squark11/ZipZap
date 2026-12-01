@@ -916,7 +916,8 @@ app.MapGet("/api/payments/stores/{storeId:guid}/invoice",
 // Administrator serwisu: faktury wszystkich sklepów za miesiąc (nadzór rozliczeń ZipZap→sklep).
 app.MapGet("/api/admin/invoices",
     async (string? month, CatalogService catalog, PaymentsDbContext db,
-           StoreBillingStore billing, PlatformSettingsStore platform, CancellationToken ct) =>
+           StoreBillingStore billing, PlatformSettingsStore platform,
+           ZipZap.Modules.Ordering.Application.OrderStatsQuery orderStats, CancellationToken ct) =>
 {
     var now = DateTime.UtcNow;
     DateTime start = (!string.IsNullOrWhiteSpace(month) && DateTime.TryParse($"{month}-01", out var m))
@@ -934,6 +935,10 @@ app.MapGet("/api/admin/invoices",
         .Select(g => new { StoreId = g.Key, Count = g.Count(), Sum = g.Sum(x => x.Amount) })
         .ToListAsync(ct);
     var byStore = ledger.ToDictionary(x => x.StoreId, x => (x.Count, x.Sum));
+    // Rozliczenia A08: zamówienia testowe pilotażu (bez opłat) i liczba lokalizacji sieci obok kwot do faktury.
+    var tests = await orderStats.TestOrdersByStoreAsync(start, end, ct);
+    var locationCounts = (await catalog.GetStoreTreeAsync(ct)).Where(n => n.ParentStoreId != null)
+        .GroupBy(n => n.ParentStoreId!.Value).ToDictionary(g => g.Key, g => g.Count());
 
     var rows = new List<object>();
     decimal grand = 0;
@@ -945,7 +950,9 @@ app.MapGet("/api/admin/invoices",
         var total = isA ? agg.Count * fee : agg.Sum;
         grand += total;
         rows.Add(new { storeId = s.Id, storeName = s.Name, city = s.City, isActive = s.IsActive,
-            plan, basis = isA ? "delivery" : "commission", orderCount = agg.Count, total });
+            plan, basis = isA ? "delivery" : "commission", orderCount = agg.Count, total,
+            testOrders = tests.GetValueOrDefault(s.Id), locations = locationCounts.GetValueOrDefault(s.Id),
+            commissionRate = s.CommissionRate });
     }
     return Results.Ok(new { period = start.ToString("yyyy-MM"), currency = settings.Currency,
         unitFee = fee, grandTotal = grand, stores = rows });
