@@ -1,0 +1,342 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-01T00:57:51Z"
+ },
+ "title": "Panel Dowózka.pl — ekrany czterech ról",
+ "launch": {
+  "view": "canvas",
+  "page": "admin"
+ },
+ "pages": [
+  {
+   "id": "admin",
+   "name": "Administrator platformy"
+  },
+  {
+   "id": "sklep",
+   "name": "Administrator sklepu"
+  },
+  {
+   "id": "pracownik",
+   "name": "Pracownik sklepu"
+  },
+  {
+   "id": "dostawca",
+   "name": "Dostawca"
+  },
+  {
+   "id": "wspolne",
+   "name": "Logowanie"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "wspolne",
+   "title": "Logowanie do panelu",
+   "expand": "fill"
+  },
+  "A01-Pulpit.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "page": "admin",
+   "title": "Pulpit dnia",
+   "expand": "fill"
+  },
+  "A02-Odbiory.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1040,
+   "page": "admin",
+   "title": "Odbiory i trasy",
+   "expand": "fill"
+  },
+  "A04-Zamowienia.dc.html": {
+   "x": 0,
+   "y": 1160,
+   "w": 1440,
+   "h": 980,
+   "page": "admin",
+   "title": "Zamówienia",
+   "expand": "fill"
+  },
+  "A05-Sklepy.dc.html": {
+   "x": 1520,
+   "y": 1160,
+   "w": 1440,
+   "h": 880,
+   "page": "admin",
+   "title": "Sklepy i sieci",
+   "expand": "fill"
+  },
+  "A06-Siec-Rapacz.dc.html": {
+   "x": 0,
+   "y": 2260,
+   "w": 1440,
+   "h": 920,
+   "page": "admin",
+   "title": "Sieć Rapacz Market",
+   "expand": "fill"
+  },
+  "A07-Uzytkownicy.dc.html": {
+   "x": 1520,
+   "y": 2260,
+   "w": 1440,
+   "h": 940,
+   "page": "admin",
+   "title": "Użytkownicy i role",
+   "expand": "fill"
+  },
+  "A08-Rozliczenia.dc.html": {
+   "x": 0,
+   "y": 3320,
+   "w": 1440,
+   "h": 860,
+   "page": "admin",
+   "title": "Rozliczenia",
+   "expand": "fill"
+  },
+  "A09-Konfiguracja.dc.html": {
+   "x": 1520,
+   "y": 3320,
+   "w": 1440,
+   "h": 940,
+   "page": "admin",
+   "title": "Konfiguracja",
+   "expand": "fill"
+  },
+  "A10-Wsparcie.dc.html": {
+   "x": 0,
+   "y": 4380,
+   "w": 1440,
+   "h": 880,
+   "page": "admin",
+   "title": "Uwagi i wsparcie",
+   "expand": "fill"
+  },
+  "A03-Kurs-telefon.dc.html": {
+   "x": 1520,
+   "y": 4380,
+   "w": 390,
+   "h": 844,
+   "page": "admin",
+   "title": "Mój kurs — telefon"
+  },
+  "S01-Start.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 860,
+   "page": "sklep",
+   "title": "Start sklepu",
+   "expand": "fill"
+  },
+  "S02-Pulpit.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "page": "sklep",
+   "title": "Pulpit",
+   "expand": "fill"
+  },
+  "S03-Zamowienia.dc.html": {
+   "x": 0,
+   "y": 1020,
+   "w": 1440,
+   "h": 920,
+   "page": "sklep",
+   "title": "Zamówienia",
+   "expand": "fill"
+  },
+  "S04-Oferta.dc.html": {
+   "x": 1520,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "page": "sklep",
+   "title": "Oferta",
+   "expand": "fill"
+  },
+  "S05-Lokalizacje.dc.html": {
+   "x": 0,
+   "y": 2060,
+   "w": 1440,
+   "h": 900,
+   "page": "sklep",
+   "title": "Lokalizacje i dostawa",
+   "expand": "fill"
+  },
+  "S06-Zespol.dc.html": {
+   "x": 1520,
+   "y": 2060,
+   "w": 1440,
+   "h": 880,
+   "page": "sklep",
+   "title": "Zespół",
+   "expand": "fill"
+  },
+  "S07-Platnosci.dc.html": {
+   "x": 0,
+   "y": 3080,
+   "w": 1440,
+   "h": 860,
+   "page": "sklep",
+   "title": "Płatności i dokumenty",
+   "expand": "fill"
+  },
+  "S08-KodyQR.dc.html": {
+   "x": 1520,
+   "y": 3080,
+   "w": 1440,
+   "h": 820,
+   "page": "sklep",
+   "title": "Kody QR",
+   "expand": "fill"
+  },
+  "P01-Dzis.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "pracownik",
+   "title": "Dziś"
+  },
+  "P02-Kompletacja.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "pracownik",
+   "title": "Kompletacja"
+  },
+  "P03-Pakowanie.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "pracownik",
+   "title": "Pakowanie zamówienia"
+  },
+  "P04-Wydanie.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "pracownik",
+   "title": "Wydanie kurierowi"
+  },
+  "D01-Trasa.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "dostawca",
+   "title": "Trasa kursu"
+  },
+  "D02-Odbior.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "dostawca",
+   "title": "Odbiór w sklepie"
+  },
+  "D03-Dostawa.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "dostawca",
+   "title": "Dostawa u klienta"
+  },
+  "D04-Zgloszenie.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "page": "dostawca",
+   "title": "Zgłoszenie — oczekiwanie"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "A01-Pulpit.dc.html",
+  "A02-Odbiory.dc.html",
+  "A04-Zamowienia.dc.html",
+  "A05-Sklepy.dc.html",
+  "A06-Siec-Rapacz.dc.html",
+  "A07-Uzytkownicy.dc.html",
+  "A08-Rozliczenia.dc.html",
+  "A09-Konfiguracja.dc.html",
+  "A10-Wsparcie.dc.html",
+  "A03-Kurs-telefon.dc.html",
+  "S01-Start.dc.html",
+  "S02-Pulpit.dc.html",
+  "S03-Zamowienia.dc.html",
+  "S04-Oferta.dc.html",
+  "S05-Lokalizacje.dc.html",
+  "S06-Zespol.dc.html",
+  "S07-Platnosci.dc.html",
+  "S08-KodyQR.dc.html",
+  "P01-Dzis.dc.html",
+  "P02-Kompletacja.dc.html",
+  "P03-Pakowanie.dc.html",
+  "P04-Wydanie.dc.html",
+  "D01-Trasa.dc.html",
+  "D02-Odbior.dc.html",
+  "D03-Dostawa.dc.html",
+  "D04-Zgloszenie.dc.html"
+ ],
+ "notes": {
+  "t-admin": {
+   "x": 0,
+   "y": -300,
+   "text": "Administrator platformy — zespół Dowózka.pl (także odbiory i kursy)",
+   "kind": "title1",
+   "maxW": 2960,
+   "page": "admin"
+  },
+  "t-sklep": {
+   "x": 0,
+   "y": -300,
+   "text": "Administrator sklepu — Rapacz Market",
+   "kind": "title1",
+   "maxW": 2960,
+   "page": "sklep"
+  },
+  "t-prac": {
+   "x": 0,
+   "y": -300,
+   "text": "Pracownik sklepu — telefon przy półce",
+   "kind": "title1",
+   "maxW": 1800,
+   "page": "pracownik"
+  },
+  "t-dost": {
+   "x": 0,
+   "y": -300,
+   "text": "Dostawca — telefon w trasie",
+   "kind": "title1",
+   "maxW": 1800,
+   "page": "dostawca"
+  },
+  "t-wsp": {
+   "x": 0,
+   "y": -300,
+   "text": "Wspólne — logowanie",
+   "kind": "title1",
+   "maxW": 1440,
+   "page": "wspolne"
+  }
+ },
+ "designSystems": []
+}
