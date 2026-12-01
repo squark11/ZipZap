@@ -19,6 +19,19 @@ export function decodeCsv(buf: ArrayBuffer): string {
 @Component({
   selector: 'app-catalog',
   imports: [CommonModule, FormsModule],
+  styles: [`
+    .note-line { background:rgba(20,185,186,.08); color:var(--zz-orange-600); border-radius:12px; padding:10px 14px; font-size:13px; margin-bottom:14px; }
+    .filters { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; margin-bottom:14px; }
+    .filters label { display:flex; flex-direction:column; gap:5px; font-size:12px; font-weight:600; color:var(--muted); }
+    .filters input, .filters select { padding:9px 11px; border:1px solid var(--border); border-radius:10px; font:inherit; font-size:14px; background:#fff; color:var(--text); }
+    .filters input { width:260px; }
+    .prod { display:flex; align-items:center; gap:12px; }
+    .prod img, .prod .ph { width:40px; height:40px; border-radius:10px; object-fit:cover; flex:none; }
+    .prod .ph { background:#F1F4F9; color:#B9C0CC; display:grid; place-items:center; font-size:18px; }
+    .avail { display:inline-flex; align-items:center; gap:8px; font-size:13.5px; cursor:pointer; }
+    .avail input { width:18px; height:18px; accent-color:var(--zz-orange); }
+    .on-tab { border-color:var(--zz-orange); color:var(--zz-orange-600); }
+  `],
   template: `
   @if (isLocation()) {
     <div class="card pad" style="margin-bottom:16px">
@@ -28,13 +41,22 @@ export function decodeCsv(buf: ArrayBuffer): string {
     </div>
   } @else {
   <div class="page-head">
-    <h1>Oferta</h1>
+    <div><h1>Oferta</h1>
+      <div class="muted" style="font-size:13px">{{ products.length }} {{ plural(products.length, 'produkt', 'produkty', 'produktów') }}@if (hasLocations()) { · wspólna oferta sieci {{ storeName() }} }</div></div>
     <div class="controls">
+      <button class="btn ghost sm" (click)="downloadTemplate()">Pobierz szablon</button>
+      <label class="btn sm" style="cursor:pointer;margin:0">Import z pliku
+        <input type="file" accept=".csv,text/csv" (change)="onFile($event)" hidden /></label>
       <button class="btn ghost sm" (click)="exportCsv()" [disabled]="exporting || products.length === 0">Eksportuj CSV</button>
-      <button class="btn ghost sm" (click)="load()">Odśwież</button>
+      <button class="btn sm" [class.on-tab]="panel === 'categories'" (click)="toggle('categories')">Kategorie</button>
+      <button class="btn primary sm" (click)="toggle('add')">{{ panel === 'add' ? 'Zamknij' : 'Dodaj produkt' }}</button>
     </div>
   </div>
 
+  <div class="note-line">Import z pliku CSV (np. z programu kasowego, także Windows-1250) aktualizuje ceny i dostępność po nazwie produktu —
+    najpierw zobaczysz podgląd, nic nie zmieni się bez zatwierdzenia.</div>
+
+  @if (panel === 'categories') {
   <div class="card pad" style="margin-bottom:16px">
     <div class="inline-form" style="margin-bottom:14px">
       <label>Nowa kategoria<input [(ngModel)]="newCategory" placeholder="np. Pieczywo" /></label>
@@ -72,6 +94,12 @@ export function decodeCsv(buf: ArrayBuffer): string {
         </table>
       </div>
     }
+  </div>
+  }
+
+  @if (panel === 'add') {
+  <div class="card pad" style="margin-bottom:16px">
+    <h2 style="font-size:16px;margin:0 0 10px">Nowy produkt</h2>
     <div class="formgrid">
       <label>Nazwa produktu<input [(ngModel)]="np.name" placeholder="np. Chleb żytni" /></label>
       <label>Cena<input [(ngModel)]="np.price" type="number" step="0.01" /></label>
@@ -96,20 +124,13 @@ export function decodeCsv(buf: ArrayBuffer): string {
       <button class="btn ghost sm" (click)="addUnitRow()">+ dodaj jednostkę</button>
     </div>
   </div>
+  }
 
+  @if (importFileName || importReport) {
   <div class="card pad" style="margin-bottom:16px">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-      <div>
-        <strong>Import asortymentu z pliku</strong>
-        <div class="muted" style="font-size:13px">Plik CSV (separator „;"), nagłówek: <code>nazwa;kategoria;cena;jednostka;dostepny</code>. Aktualizacja po nazwie.</div>
-      </div>
-      <div class="actions">
-        <button class="btn ghost sm" (click)="downloadTemplate()">Pobierz szablon</button>
-        <label class="btn sm" style="cursor:pointer;margin:0">
-          Wybierz plik…
-          <input type="file" accept=".csv,text/csv" (change)="onFile($event)" hidden />
-        </label>
-      </div>
+    <div>
+      <strong>Import asortymentu z pliku</strong>
+      <div class="muted" style="font-size:13px">Plik CSV (separator „;"), nagłówek: <code>nazwa;kategoria;cena;jednostka;dostepny</code>. Aktualizacja po nazwie.</div>
     </div>
 
     @if (importFileName) {
@@ -155,33 +176,46 @@ export function decodeCsv(buf: ArrayBuffer): string {
     }
   </div>
 
+  }
+
+  <div class="filters">
+    <label for="cq">Szukaj<input id="cq" [(ngModel)]="q" placeholder="nazwa produktu" /></label>
+    <label for="cc">Kategoria<select id="cc" [(ngModel)]="cat"><option value="">Wszystkie</option>
+      @for (c of categories; track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+      <option value="-">bez kategorii</option></select></label>
+    <label for="ca">Dostępność<select id="ca" [(ngModel)]="avail"><option value="">Wszystkie</option>
+      <option value="on">Dostępne</option><option value="off">Niedostępne</option></select></label>
+    @if (q || cat || avail) { <button class="btn ghost sm" (click)="q = ''; cat = ''; avail = ''">Wyczyść</button> }
+  </div>
+
   <div class="card">
     <table>
-      <thead><tr><th>Produkt</th><th>Kategoria</th><th class="right">Cena</th><th>Dostępność</th><th>Akcje</th></tr></thead>
+      <thead><tr><th>Produkt</th><th>Kategoria</th><th class="right">Cena</th><th>Jednostka</th><th>Dostępność</th><th></th></tr></thead>
       <tbody>
-        @for (p of products; track p.id) {
+        @for (p of shown(); track p.id) {
           <tr>
-            <td><strong>{{ p.name }}</strong></td>
+            <td><div class="prod">
+              @if (img(p); as src) { <img [src]="src" alt="" /> } @else { <span class="ph" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg></span> }
+              <strong>{{ p.name }}</strong></div></td>
             <td class="muted">{{ categoryName(p.categoryId) }}</td>
             <td class="right">
               @if (p.unitOptions && p.unitOptions.length > 1) {
-                @for (o of p.unitOptions; track o.unit) { <div>{{ o.price | number:'1.2-2' }} {{ p.currency }}/{{ o.unit }}</div> }
-              } @else {
-                {{ p.price | number:'1.2-2' }} {{ p.currency }}/{{ p.unit }}
-              }
+                @for (o of p.unitOptions; track o.unit) { <div><b>{{ o.price | number:'1.2-2' }} zł</b></div> }
+              } @else { <b>{{ p.price | number:'1.2-2' }} zł</b> }
             </td>
-            <td><span class="pill" [attr.data-status]="p.isAvailable ? 'Completed' : 'Cancelled'">{{ p.isAvailable ? 'dostępny' : 'ukryty' }}</span></td>
-            <td>
-              <div class="actions">
-                <button class="btn ghost sm" (click)="toggleAvailability(p)">{{ p.isAvailable ? 'Ukryj' : 'Pokaż' }}</button>
-                <button class="btn ghost sm" (click)="changePrice(p)">Zmień cenę</button>
-              </div>
+            <td class="muted">
+              @if (p.unitOptions && p.unitOptions.length > 1) { @for (o of p.unitOptions; track o.unit) { <div>{{ o.unit }}</div> } }
+              @else { {{ p.unit }} }
             </td>
+            <td><label class="avail"><input type="checkbox" [checked]="p.isAvailable" (change)="toggleAvailability(p)"
+              [attr.aria-label]="'Dostępność: ' + p.name" />{{ p.isAvailable ? 'Dostępny' : 'Niedostępny' }}</label></td>
+            <td class="right"><button class="btn ghost sm" (click)="changePrice(p)">Zmień cenę</button></td>
           </tr>
         }
-        @if (products.length === 0) { <tr><td colspan="5" class="muted pad">Brak produktów.</td></tr> }
+        @if (shown().length === 0) { <tr><td colspan="6" class="muted pad">{{ products.length ? 'Brak produktów dla wybranych filtrów.' : 'Brak produktów — dodaj pierwszy albo zaimportuj plik.' }}</td></tr> }
       </tbody>
     </table>
+    @if (filtered().length > limit) { <div class="muted pad">Pokazano {{ limit }} z {{ filtered().length }} — zawęź wyszukiwanie.</div> }
   </div>
   }
   `,
@@ -211,6 +245,26 @@ export class CatalogComponent {
   }
 
   isLocation() { return this.api.isLocation(this.storeId()); }
+
+  // ---------- Widok S04 ----------
+  panel: '' | 'add' | 'categories' = '';
+  q = ''; cat = ''; avail = '';
+  readonly limit = 300;
+  toggle(p: 'add' | 'categories') { this.panel = this.panel === p ? '' : p; }
+  hasLocations() { return this.api.childrenOf(this.storeId()).length > 0; }
+  storeName() { return this.api.node(this.storeId())?.name ?? ''; }
+  filtered(): ProductDto[] {
+    const q = this.q.trim().toLowerCase();
+    return this.products.filter(p =>
+      (!q || p.name.toLowerCase().includes(q)) &&
+      (!this.cat || (this.cat === '-' ? !p.categoryId : p.categoryId === this.cat)) &&
+      (!this.avail || (this.avail === 'on') === p.isAvailable));
+  }
+  shown() { return this.filtered().slice(0, this.limit); }
+  img(p: ProductDto) { return (p as ProductDto & { imageUrl?: string }).imageUrl || ''; }
+  plural(n: number, one: string, few: string, many: string) {
+    return n === 1 ? one : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? few : many;
+  }
 
   load() {
     const id = this.storeId();
