@@ -1,9 +1,13 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_exception.dart';
-import '../../core/config/app_config.dart';
+import '../../core/auth/google/google_sign_in_service.dart';
+import '../../core/config/public_config.dart';
 import '../../core/navigation/last_store.dart';
 import '../../core/providers.dart';
 import '../../core/router/redirects.dart';
@@ -33,8 +37,65 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   String? _captchaToken;
   String? _error;
 
+  // Logowanie Google (konfiguracja z panelu): przycisk pokazujemy po inicjalizacji usługi Google.
+  StreamSubscription<String>? _googleTokens;
+  StreamSubscription<Object>? _googleErrors;
+  String? _googleClientId;
+  bool _googleReady = false;
+  bool _googleUnavailable = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(publicConfigProvider.future).then(_initGoogle, onError: (_) {});
+  }
+
+  void _initGoogle(PublicConfig config) {
+    if (!mounted || !config.googleEnabled || _googleClientId != null) return;
+    _googleClientId = config.googleClientId;
+    final google = ref.read(googleSignInServiceProvider);
+    _googleTokens = google.idTokens.listen(_loginWithGoogle);
+    _googleErrors = google.errors.listen((_) {
+      if (mounted) {
+        setState(() => _error = 'Nie udało się zalogować przez Google. Spróbuj ponownie albo użyj adresu e-mail.');
+      }
+    });
+    google
+        .init(config.googleClientId!.trim())
+        .then(
+          (_) => mounted ? setState(() => _googleReady = true) : null,
+          onError: (_) => mounted ? setState(() => _googleUnavailable = true) : null,
+        );
+  }
+
+  Future<void> _loginWithGoogle(String idToken) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(authControllerProvider.notifier).loginWithGoogle(idToken);
+      _afterLogin();
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Wracamy tam, skąd przyszło logowanie (tylko ścieżka w aplikacji), a bez wskazanego celu —
+  /// do oferty ostatnio oglądanego sklepu (np. otwartego z kodu QR), nie na listę wszystkich sklepów.
+  void _afterLogin() {
+    if (mounted) {
+      context.go(safeInternalRedirect(widget.redirect) ?? ref.read(lastStoreProvider)?.path ?? '/stores');
+    }
+  }
+
   @override
   void dispose() {
+    _googleTokens?.cancel();
+    _googleErrors?.cancel();
     _email.dispose();
     _password.dispose();
     _confirmPassword.dispose();
@@ -72,11 +133,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       } else {
         await ctrl.login(_email.text.trim(), _password.text);
       }
-      // Wracamy tam, skąd przyszło logowanie (tylko ścieżka w aplikacji), a bez wskazanego celu —
-      // do oferty ostatnio oglądanego sklepu (np. otwartego z kodu QR), nie na listę wszystkich sklepów.
-      if (mounted) {
-        context.go(safeInternalRedirect(widget.redirect) ?? ref.read(lastStoreProvider)?.path ?? '/stores');
-      }
+      _afterLogin();
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -170,18 +227,49 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   : Text(_register ? 'Zarejestruj się' : 'Zaloguj się'),
             ),
             if (_error != null) ZzFieldError(_error!),
-            // Logowanie Google pokazujemy dopiero, gdy jest skonfigurowane — bez martwego przycisku.
-            if (AppConfig.googleSignInEnabled) ...[
-              const SizedBox(height: ZzSpace.md),
-              OutlinedButton.icon(
-                onPressed: null,
-                icon: const Icon(Icons.g_mobiledata, size: 28),
-                label: const Text('Kontynuuj z Google'),
-              ),
+            // Logowanie Google — gdy włączone w panelu (Client ID); bez martwego przycisku.
+            if (config?.googleEnabled ?? false) ...[
+              const SizedBox(height: ZzSpace.lg),
+              const _OrDivider(),
+              const SizedBox(height: ZzSpace.lg),
+              if (_googleReady)
+                LayoutBuilder(
+                  builder: (_, c) =>
+                      Center(child: ref.read(googleSignInServiceProvider).button(width: math.min(c.maxWidth, 400))),
+                )
+              else if (_googleUnavailable)
+                Text(
+                  'Logowanie przez Google jest chwilowo niedostępne — użyj adresu e-mail.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: p.textMuted, fontSize: 13),
+                )
+              else
+                const SizedBox(height: 44),
             ],
           ],
         ),
       ),
+    );
+  }
+}
+
+/// „albo" między logowaniem e-mailem a logowaniem Google.
+class _OrDivider extends StatelessWidget {
+  const _OrDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.zz;
+    final line = Expanded(child: Divider(color: p.border, height: 1));
+    return Row(
+      children: [
+        line,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: ZzSpace.md),
+          child: Text('albo', style: TextStyle(color: p.textMuted, fontSize: 13)),
+        ),
+        line,
+      ],
     );
   }
 }

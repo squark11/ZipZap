@@ -41,6 +41,12 @@ class AuthController extends Notifier<AuthState> {
     await _apply(r);
   }
 
+  /// Logowanie Google: token ID od Google → serwer weryfikuje i tworzy/łączy konto.
+  Future<void> loginWithGoogle(String idToken) async {
+    final r = await _repo.google(idToken);
+    await _apply(r);
+  }
+
   Future<void> logout() async {
     try {
       await _repo.logout(_refreshToken);

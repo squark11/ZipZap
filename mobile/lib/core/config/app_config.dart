@@ -12,9 +12,8 @@ class AppConfig {
     return 'http://10.0.2.2:5080/api';
   }
 
-  /// Realne integracje wymagają konfiguracji — do tego czasu wyłączone
-  /// (bez atrap sukcesu: przycisk pokazuje jasny komunikat).
-  static const bool googleSignInEnabled = false;
+  /// Realne integracje wymagają konfiguracji — do tego czasu wyłączone. Logowanie Google włącza panel
+  /// (konfiguracja publiczna `googleSignInEnabled`), nie stała w kodzie.
   static const bool pushEnabled = false;
 
   /// Waluta pilota.
