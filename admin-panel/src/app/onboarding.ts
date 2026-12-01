@@ -3,7 +3,6 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Api, StoreDto } from './api';
-import { StoreQrComponent } from './store-qr';
 
 interface ReadyStep { key: string; label: string; done: boolean; required: boolean; hint: string; }
 interface Readiness { storeId: string; readyToSell: boolean; steps: ReadyStep[]; }
@@ -15,7 +14,7 @@ interface Slot {
 
 @Component({
   selector: 'app-onboarding',
-  imports: [CommonModule, FormsModule, StoreQrComponent],
+  imports: [CommonModule, FormsModule],
   styles: [`
     .steps { display:flex; flex-direction:column; gap:8px; }
     .step { display:flex; align-items:flex-start; gap:10px; }
@@ -95,11 +94,11 @@ interface Slot {
     </div>
   </div>
 
-  <div class="card pad" style="margin-bottom:16px">
-    <h2 style="font-size:16px;margin:0 0 4px">Kod QR dla klientów</h2>
-    <p class="muted" style="margin:0 0 12px;font-size:13px">Wydrukuj i powieś w sklepie — klient skanuje go telefonem i od razu zamawia z Twojej oferty,
-      bez instalowania aplikacji. Dla każdej lokalizacji jest osobny kod.</p>
-    <app-store-qr [storeId]="storeId()"></app-store-qr>
+  <div class="card pad" style="margin-bottom:16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+    <div style="flex:1;min-width:240px"><h2 style="font-size:16px;margin:0 0 4px">Kody QR dla klientów</h2>
+      <p class="muted" style="margin:0;font-size:13px">Wydrukuj i powieś w sklepie — klient skanuje kod telefonem i od razu zamawia, bez instalowania aplikacji.
+        Każde miejsce (kasa, witryna, ulotka) ma osobny licznik wejść.</p></div>
+    <button class="btn" (click)="router.navigate(['/qr'], { queryParamsHandling: 'preserve' })">Kody QR →</button>
   </div>
 
   <div class="card pad" style="margin-bottom:16px" id="profil">
@@ -213,7 +212,7 @@ interface Slot {
 })
 export class OnboardingComponent {
   private api = inject(Api);
-  private router = inject(Router);
+  protected router = inject(Router);
   storeId = input<string>('');
 
   ready: Readiness | null = null;

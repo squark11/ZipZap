@@ -14,7 +14,7 @@ export type PanelRole = 'Admin' | 'StoreAdmin' | 'StoreEmployee' | 'Driver' | 'C
 export type PanelTab =
   | 'onboarding' | 'dashboard' | 'orders' | 'rounds' | 'deliveries' | 'catalog'
   | 'integrations' | 'team' | 'drivers' | 'driver-home' | 'finance' | 'stores' | 'feedback' | 'settings'
-  | 'admin-home' | 'users' | 'invoices' | 'support' | 'compliance' | 'outbox' | 'platform-categories' | 'pickups' | 'today' | 'handover' | 'admin-day' | 'admin-orders' | 'chain' | 'locations';
+  | 'admin-home' | 'users' | 'invoices' | 'support' | 'compliance' | 'outbox' | 'platform-categories' | 'pickups' | 'today' | 'handover' | 'admin-day' | 'admin-orders' | 'chain' | 'locations' | 'qr';
 
 export interface PanelModule {
   id: PanelTab;
@@ -67,6 +67,7 @@ export const PANEL_MODULES: readonly PanelModule[] = [
   { id: 'locations',    label: 'Lokalizacje i dostawa', icon: 'stores', roles: ['StoreAdmin'],     storeScoped: true },
   { id: 'catalog',      label: 'Oferta',       icon: 'catalog',      roles: ['StoreAdmin'],       storeScoped: true },
   { id: 'integrations', label: 'Płatności i dokumenty', icon: 'integrations', roles: ['StoreAdmin'],       storeScoped: true },
+  { id: 'qr',           label: 'Kody QR',      icon: 'qr',           roles: ['StoreAdmin'],       storeScoped: true },
   { id: 'finance',      label: 'Rozliczenia',  icon: 'finance',      roles: ['StoreAdmin'],       storeScoped: true },
   { id: 'team',         label: 'Zespół',       icon: 'team',         roles: ['StoreAdmin'],       storeScoped: true },
 ];
