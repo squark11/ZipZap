@@ -457,6 +457,10 @@ app.MapPut("/api/admin/config/integrations",
 {
     var err = PlatformIntegrationsStore.Validate(body);
     if (err is not null) return Results.Problem(detail: err, statusCode: 400, title: "validation");
+    // Włączenie dostawcy wysyłki wymaga klucza API (podanego teraz lub już zapisanego).
+    if (!string.IsNullOrWhiteSpace(body.EmailApiProvider) && string.IsNullOrWhiteSpace(body.EmailApiKey)
+        && !(await store.GetStatusAsync(ct)).HasEmailApiKey)
+        return Results.Problem(detail: "Włączenie dostawcy wysyłki wymaga klucza API.", statusCode: 400, title: "validation");
     // Włączenie captchy wymaga sekretu (podanego teraz lub już zapisanego).
     if (!string.IsNullOrWhiteSpace(body.CaptchaProvider) && string.IsNullOrWhiteSpace(body.CaptchaSecret)
         && !(await store.GetStatusAsync(ct)).HasCaptchaSecret)
@@ -468,9 +472,11 @@ app.MapPut("/api/admin/config/integrations",
 // `to` domyślnie = adres nadawcy.
 app.MapPost("/api/admin/config/smtp/test",
     async (string? to, ZipZap.Modules.Identity.Application.IEmailSender email,
+        ZipZap.Modules.Identity.Application.IEmailChannelInfo emailChannel,
         PlatformIntegrationsStore store, IConfiguration cfg, CancellationToken ct) =>
 {
-    var httpEnabled = !string.IsNullOrWhiteSpace(cfg["Email:Http:ApiKey"]);
+    var active = await emailChannel.GetChannelAsync(ct);
+    var httpEnabled = active.StartsWith("http:", StringComparison.Ordinal);
     var smtp = await store.GetSmtpAsync(ct);
     if (!httpEnabled && !smtp.Enabled)
         return Results.Problem(detail: "Poczta nie jest skonfigurowana (ani HTTP API, ani SMTP).", statusCode: 400, title: "validation");
@@ -480,7 +486,7 @@ app.MapPost("/api/admin/config/smtp/test",
     if (string.IsNullOrWhiteSpace(recipient))
         return Results.Problem(detail: "Podaj adres odbiorcy testu.", statusCode: 400, title: "validation");
 
-    var channel = httpEnabled ? "http:" + (cfg["Email:Http:Provider"] ?? "resend") : "smtp";
+    var channel = active;
     try
     {
         await email.SendAsync(new ZipZap.Modules.Identity.Application.EmailMessage(

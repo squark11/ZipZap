@@ -62,6 +62,8 @@ export interface PlatformIntegrations {
   smtpFromName?: string;
   hasSmtpPassword?: boolean;
   customerAppUrl?: string;
+  emailApiProvider?: string;   // '' | 'brevo' | 'resend'
+  hasEmailApiKey?: boolean;
 }
 
 @Component({
@@ -88,7 +90,7 @@ export interface PlatformIntegrations {
 
     <button class="tile" (click)="open('smtp')">
       <span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span>
-      <span class="tbody"><span class="ttl">Poczta e-mail (SMTP)</span><span class="tst" [class.on]="smtpConfigured">{{ smtpConfigured ? '✓ skonfigurowane' : '— nieustawione' }}</span></span>
+      <span class="tbody"><span class="ttl">Poczta e-mail</span><span class="tst" [class.on]="mailConfigured">{{ mailConfigured ? '✓ ' + mailLabel : '— nieustawione' }}</span></span>
       <span class="tcta">Konfiguruj →</span>
     </button>
 
@@ -136,9 +138,28 @@ export interface PlatformIntegrations {
   <app-test-accounts [open]="panel === 'testaccounts'" (close)="close()"></app-test-accounts>
 
   <!-- ===== SMTP ===== -->
-  <app-config-modal [open]="panel === 'smtp'" title="Poczta e-mail (SMTP)"
+  <app-config-modal [open]="panel === 'smtp'" title="Poczta e-mail"
       [saving]="savingI" [saved]="savedI" (save)="saveIntegrations()" (close)="close()">
-    <p class="muted" style="margin-top:0">Serwer poczty wychodzącej — do e-maili (dane logowania, weryfikacja e-mail, reset hasła). Hasło szyfrowane, write-only.</p>
+    <p class="muted" style="margin-top:0">Wysyłka e-maili do klientów i sklepów: potwierdzenie adresu, reset hasła. Klucze i hasła szyfrowane, write-only.</p>
+    <h3 style="font-size:14px;margin:14px 0 6px">1. Dostawca wysyłki (zalecane na produkcji)</h3>
+    <p class="muted" style="margin:0 0 8px;font-size:13px">Brevo albo Resend wysyłają przez HTTPS — działa na Renderze, który blokuje porty SMTP. Załóż konto u dostawcy, potwierdź w nim adres nadawcy (lub domenę) i wklej klucz API.</p>
+    <div class="grid2">
+      <div><label class="lbl" for="mailprov">Dostawca</label>
+        <select id="mailprov" name="mailprov" [(ngModel)]="integrations.emailApiProvider">
+          <option value="">Brak — użyj serwera SMTP poniżej</option>
+          <option value="brevo">Brevo</option>
+          <option value="resend">Resend</option>
+        </select></div>
+      <div><label class="lbl" for="mailkey">Klucz API @if (integrations.hasEmailApiKey) { <span style="color:#128040;font-weight:600">• ustawiony</span> }</label>
+        <input id="mailkey" type="password" name="mailkey" [(ngModel)]="emailApiKey" [placeholder]="integrations.hasEmailApiKey ? '•••••••• (bez zmian)' : 'klucz z panelu dostawcy'" autocomplete="off" /></div>
+    </div>
+    <h3 style="font-size:14px;margin:16px 0 6px">2. Nadawca (wspólny dla obu sposobów)</h3>
+    <div class="grid2">
+      <div><label class="lbl">Nadawca — e-mail</label><input name="smtpfrom" [(ngModel)]="integrations.smtpFromEmail" placeholder="no-reply@dowozka.pl" /></div>
+      <div><label class="lbl">Nadawca — nazwa</label><input name="smtpfromname" [(ngModel)]="integrations.smtpFromName" placeholder="Dowózka.pl" /></div>
+    </div>
+    <h3 style="font-size:14px;margin:16px 0 6px">3. Albo serwer SMTP (np. skrzynka na lh.pl)</h3>
+    <p class="muted" style="margin:0 0 8px;font-size:13px">Używany, gdy nie wybrano dostawcy. Na darmowym planie Rendera porty 465/587 są zablokowane — SMTP zadziała po przejściu na płatny plan albo lokalnie.</p>
     <div class="grid2">
       <div><label class="lbl">Serwer SMTP</label><input name="smtphost" [(ngModel)]="integrations.smtpHost" placeholder="mail-serwer325339.lh.pl" /></div>
       <div><label class="lbl">Port</label><input type="number" name="smtpport" [(ngModel)]="integrations.smtpPort" placeholder="465" /></div>
@@ -149,18 +170,13 @@ export interface PlatformIntegrations {
       <div><label class="lbl">Hasło @if (integrations.hasSmtpPassword) { <span style="color:#128040;font-weight:600">• ustawione</span> }</label>
         <input type="password" name="smtppass" [(ngModel)]="smtpPassword" [placeholder]="integrations.hasSmtpPassword ? '•••••••• (bez zmian)' : 'hasło konta pocztowego'" /></div>
     </div>
-    <div class="grid2">
-      <div><label class="lbl">Nadawca — e-mail</label><input name="smtpfrom" [(ngModel)]="integrations.smtpFromEmail" placeholder="no-reply@dowozka.pl" /></div>
-      <div><label class="lbl">Nadawca — nazwa</label><input name="smtpfromname" [(ngModel)]="integrations.smtpFromName" placeholder="Dowózka.pl" /></div>
-    </div>
     <div style="display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap">
       <input name="smtptestto" [(ngModel)]="smtpTestTo" placeholder="test na adres… (domyślnie nadawca)" style="max-width:280px" />
       <button class="btn ghost sm" (click)="sendTest()" [disabled]="testing">Wyślij test</button>
       @if (testMsg) { <span class="ok-inline">{{ testMsg }}</span> }
     </div>
     @if (smtpError) { <p class="warn" style="background:#FEECEC;color:#B4232A">{{ smtpError }}</p> }
-    <p class="note" style="margin-top:12px">🔒 Hasło szyfrowane, nigdy nie pokazywane z powrotem. Zapisz przed wysłaniem testu.</p>
-    <p class="warn" style="margin-top:10px">⚠ Na hostingu Render porty SMTP (25/465/587) są zablokowane — SMTP zadziała lokalnie, ale nie na produkcji. Na produkcji użyj kanału <b>HTTP API</b> (Resend/Brevo) ustawianego w zmiennych środowiskowych usługi: <code>EMAIL__HTTP__PROVIDER</code>, <code>EMAIL__HTTP__APIKEY</code>, <code>EMAIL__HTTP__FROMEMAIL</code>. Aktywny kanał widać w kafelku „Status i sekrety".</p>
+    <p class="note" style="margin-top:12px">🔒 Klucz API i hasło szyfrowane, nigdy nie pokazywane z powrotem. Zapisz przed wysłaniem testu. Aktywny sposób wysyłki widać w kafelku „Status i sekrety".</p>
   </app-config-modal>
 
   <!-- ===== Logowanie i captcha (zakładki) ===== -->
@@ -293,7 +309,7 @@ export interface PlatformIntegrations {
       </div>
       @if (!status.email) {
         <p class="warn">⚠ Poczta to <b>atrapa</b> — e-maile (link resetu hasła, weryfikacja adresu) NIE są wysyłane, a użytkownicy
-          widzą o tym ostrzeżenie. Ustaw dostawcę HTTP (<code>EMAIL__HTTP__APIKEY</code>) albo SMTP w „Poczta".</p>
+          widzą o tym ostrzeżenie. Ustaw dostawcę wysyłki (Brevo/Resend) albo SMTP w „Poczta e-mail".</p>
       }
       @if (status.identityPublicUrlProblem) {
         <p class="warn">⚠ {{ status.identityPublicUrlProblem }} Ustaw <code>IDENTITY__PUBLICURL</code> na adres panelu po HTTPS
@@ -361,6 +377,7 @@ export class SettingsComponent implements OnInit {
   integrations: PlatformIntegrations = { googleClientId: '', captchaProvider: '', captchaSiteKey: '', hasCaptchaSecret: false, smtpUseSsl: true };
   captchaSecret = '';
   smtpPassword = '';
+  emailApiKey = '';
   smtpTestTo = '';
   testing = false;
   testMsg = '';
@@ -388,6 +405,16 @@ export class SettingsComponent implements OnInit {
 
   get smtpConfigured(): boolean {
     return !!(this.integrations.smtpHost && this.integrations.hasSmtpPassword && this.integrations.smtpFromEmail);
+  }
+
+  get apiConfigured(): boolean {
+    return !!(this.integrations.emailApiProvider && this.integrations.hasEmailApiKey && this.integrations.smtpFromEmail);
+  }
+
+  get mailConfigured(): boolean { return this.apiConfigured || this.smtpConfigured; }
+
+  get mailLabel(): string {
+    return this.apiConfigured ? (this.integrations.emailApiProvider === 'brevo' ? 'Brevo' : 'Resend') : 'SMTP';
   }
 
   open(p: string) { if (p === 'integrations') this.tab = 'Google'; this.panel = p; }
@@ -458,6 +485,8 @@ export class SettingsComponent implements OnInit {
       smtpFromName: i.smtpFromName || '',
       hasSmtpPassword: !!i.hasSmtpPassword,
       customerAppUrl: i.customerAppUrl || '',
+      emailApiProvider: i.emailApiProvider || '',
+      hasEmailApiKey: !!i.hasEmailApiKey,
     };
   }
 
@@ -476,12 +505,14 @@ export class SettingsComponent implements OnInit {
       smtpFromEmail: (this.integrations.smtpFromEmail || '').trim() || undefined,
       smtpFromName: (this.integrations.smtpFromName || '').trim() || undefined,
       customerAppUrl: (this.integrations.customerAppUrl || '').trim() || undefined,
+      emailApiProvider: (this.integrations.emailApiProvider || '').trim(),
     };
     if (this.captchaSecret.trim()) body.captchaSecret = this.captchaSecret.trim();
     if (this.smtpPassword.trim()) body.smtpPassword = this.smtpPassword.trim();
+    if (this.emailApiKey.trim()) body.emailApiKey = this.emailApiKey.trim();
     this.api.put<PlatformIntegrations>('/admin/config/integrations', body).subscribe({
       next: i => {
-        this.integrations = this.mapIntegrations(i); this.captchaSecret = ''; this.smtpPassword = '';
+        this.integrations = this.mapIntegrations(i); this.captchaSecret = ''; this.smtpPassword = ''; this.emailApiKey = '';
         this.savingI = false; this.savedI = true; setTimeout(() => this.savedI = false, 2500);
         this.load();
       },

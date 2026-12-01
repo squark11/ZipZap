@@ -38,19 +38,30 @@ public sealed class HttpEmailSender : IEmailSender
 
     public async Task SendAsync(EmailMessage message, CancellationToken ct = default)
     {
-        var apiKey = _cfg["Email:Http:ApiKey"];
+        // Priorytet: dostawca z panelu (Konfiguracja → Poczta), potem env (Email:Http:*).
+        var panel = await _store.GetEmailApiAsync(ct);
+        var smtp = await _store.GetSmtpAsync(ct);
+        string? apiKey, provider, fromEmail, fromName;
+        if (panel.Enabled)
+        {
+            apiKey = panel.ApiKey;
+            provider = panel.Provider!.Trim().ToLowerInvariant();
+            fromEmail = smtp.FromEmail ?? _cfg["Email:Http:FromEmail"];
+            fromName = smtp.FromName ?? _cfg["Email:Http:FromName"] ?? "Dowózka.pl";
+        }
+        else
+        {
+            apiKey = _cfg["Email:Http:ApiKey"];
+            provider = (_cfg["Email:Http:Provider"] ?? "resend").Trim().ToLowerInvariant();
+            fromEmail = _cfg["Email:Http:FromEmail"] ?? _cfg["Email:Smtp:FromEmail"] ?? smtp.FromEmail;
+            fromName = _cfg["Email:Http:FromName"] ?? _cfg["Email:Smtp:FromName"] ?? smtp.FromName ?? "Dowózka.pl";
+        }
         if (string.IsNullOrWhiteSpace(apiKey))
         {
             // Brak dostawcy HTTP → tradycyjny SMTP (lokalnie / hosting bez blokady portów) lub mock.
             await _smtpFallback.SendAsync(message, ct);
             return;
         }
-
-        var provider = (_cfg["Email:Http:Provider"] ?? "resend").Trim().ToLowerInvariant();
-        var fromEmail = _cfg["Email:Http:FromEmail"]
-            ?? _cfg["Email:Smtp:FromEmail"]
-            ?? (await _store.GetSmtpAsync(ct)).FromEmail;
-        var fromName = _cfg["Email:Http:FromName"] ?? _cfg["Email:Smtp:FromName"] ?? "Dowózka.pl";
 
         if (string.IsNullOrWhiteSpace(fromEmail))
             throw new InvalidOperationException("Brak adresu nadawcy — ustaw Email:Http:FromEmail.");

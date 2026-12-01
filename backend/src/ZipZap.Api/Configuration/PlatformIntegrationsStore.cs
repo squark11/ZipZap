@@ -17,6 +17,9 @@ public sealed record PlatformIntegrations
     public string? SmtpPasswordEnc { get; init; }        // zaszyfrowany
     public string? SmtpFromEmail { get; init; }          // adres nadawcy
     public string? SmtpFromName { get; init; }           // nazwa nadawcy (np. Dowózka.pl)
+    // ---- Dostawca wysyłki przez HTTP API (Brevo / Resend) — port 443, działa tam, gdzie hosting blokuje SMTP ----
+    public string? EmailApiProvider { get; init; }       // "brevo" | "resend" | null (wyłączone)
+    public string? EmailApiKeyEnc { get; init; }         // zaszyfrowany klucz API dostawcy
     // ---- Aplikacja klienta (web) ----
     public string? CustomerAppUrl { get; init; }         // jawny, np. https://<host aplikacji> — baza linków i kodów QR
 }
@@ -25,14 +28,22 @@ public sealed record PlatformIntegrations
 public sealed record PlatformIntegrationsStatus(
     string? GoogleClientId, string? CaptchaProvider, string? CaptchaSiteKey, bool HasCaptchaSecret,
     string? SmtpHost, int? SmtpPort, bool SmtpUseSsl, string? SmtpUsername,
-    string? SmtpFromEmail, string? SmtpFromName, bool HasSmtpPassword, string? CustomerAppUrl = null);
+    string? SmtpFromEmail, string? SmtpFromName, bool HasSmtpPassword, string? CustomerAppUrl = null,
+    string? EmailApiProvider = null, bool HasEmailApiKey = false);
 
 /// <summary>Dane z panelu. Puste pole sekretu = zachowaj istniejący.</summary>
 public sealed record PlatformIntegrationsUpdate(
     string? GoogleClientId, string? CaptchaProvider, string? CaptchaSiteKey, string? CaptchaSecret,
     string? SmtpHost = null, int? SmtpPort = null, bool? SmtpUseSsl = null, string? SmtpUsername = null,
     string? SmtpPassword = null, string? SmtpFromEmail = null, string? SmtpFromName = null,
-    string? CustomerAppUrl = null);
+    string? CustomerAppUrl = null, string? EmailApiProvider = null, string? EmailApiKey = null);
+
+/// <summary>Dostawca wysyłki przez HTTP API (z odszyfrowanym kluczem) — po stronie serwera.</summary>
+public sealed record EmailApiConfig(string? Provider, string? ApiKey)
+{
+    public static readonly string[] Providers = ["brevo", "resend"];
+    public bool Enabled => !string.IsNullOrWhiteSpace(Provider) && !string.IsNullOrWhiteSpace(ApiKey);
+}
 
 /// <summary>
 /// Adres aplikacji klienta (web/PWA) — baza stałych linków do sklepów i kodów QR (<c>{adres}/s/{slug}</c>).
@@ -106,7 +117,20 @@ public sealed class PlatformIntegrationsStore
         return new PlatformIntegrationsStatus(i.GoogleClientId, i.CaptchaProvider, i.CaptchaSiteKey,
             !string.IsNullOrEmpty(i.CaptchaSecretEnc),
             i.SmtpHost, i.SmtpPort, i.SmtpUseSsl, i.SmtpUsername, i.SmtpFromEmail, i.SmtpFromName,
-            !string.IsNullOrEmpty(i.SmtpPasswordEnc), i.CustomerAppUrl);
+            !string.IsNullOrEmpty(i.SmtpPasswordEnc), i.CustomerAppUrl,
+            i.EmailApiProvider, !string.IsNullOrEmpty(i.EmailApiKeyEnc));
+    }
+
+    /// <summary>Dostawca HTTP API z odszyfrowanym kluczem (serwer). Klucz nie opuszcza backendu.</summary>
+    public async Task<EmailApiConfig> GetEmailApiAsync(CancellationToken ct = default)
+    {
+        var i = await ReadAsync(ct);
+        string? key = null;
+        if (!string.IsNullOrEmpty(i.EmailApiKeyEnc))
+        {
+            try { key = _dp.Unprotect(i.EmailApiKeyEnc); } catch { key = null; }
+        }
+        return new EmailApiConfig(i.EmailApiProvider, key);
     }
 
     /// <summary>Konfiguracja SMTP z odszyfrowanym hasłem (serwer). Hasło nie opuszcza backendu.</summary>
@@ -156,13 +180,17 @@ public sealed class PlatformIntegrationsStore
                 SmtpFromEmail = Norm(u.SmtpFromEmail),
                 SmtpFromName = Norm(u.SmtpFromName),
                 CustomerAppUrl = CustomerAppUrl.Normalize(u.CustomerAppUrl).Value,
+                EmailApiProvider = string.IsNullOrWhiteSpace(u.EmailApiProvider) ? null : u.EmailApiProvider.Trim().ToLowerInvariant(),
+                EmailApiKeyEnc = string.IsNullOrWhiteSpace(u.EmailApiKey)
+                    ? existing.EmailApiKeyEnc
+                    : _dp.Protect(u.EmailApiKey.Trim()),
             };
         }, ct);
         return new PlatformIntegrationsStatus(clean.GoogleClientId, clean.CaptchaProvider, clean.CaptchaSiteKey,
             !string.IsNullOrEmpty(clean.CaptchaSecretEnc),
             clean.SmtpHost, clean.SmtpPort, clean.SmtpUseSsl, clean.SmtpUsername,
             clean.SmtpFromEmail, clean.SmtpFromName, !string.IsNullOrEmpty(clean.SmtpPasswordEnc),
-            clean.CustomerAppUrl);
+            clean.CustomerAppUrl, clean.EmailApiProvider, !string.IsNullOrEmpty(clean.EmailApiKeyEnc));
     }
 
     private static string? Norm(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
@@ -192,6 +220,16 @@ public sealed class PlatformIntegrationsStore
             var from = i.SmtpFromEmail?.Trim();
             if (string.IsNullOrEmpty(from) || !from.Contains('@'))
                 return "Konfiguracja SMTP wymaga poprawnego adresu nadawcy.";
+        }
+        // Dostawca HTTP API: znany dostawca i adres nadawcy (wspólne pole „Nadawca — e-mail").
+        var api = i.EmailApiProvider?.Trim().ToLowerInvariant();
+        if (!string.IsNullOrEmpty(api))
+        {
+            if (!EmailApiConfig.Providers.Contains(api))
+                return "Obsługiwani dostawcy wysyłki: Brevo (brevo) i Resend (resend).";
+            var sender = i.SmtpFromEmail?.Trim();
+            if (string.IsNullOrEmpty(sender) || !sender.Contains('@'))
+                return "Wysyłka przez dostawcę wymaga adresu nadawcy (Nadawca — e-mail).";
         }
         return CustomerAppUrl.Normalize(i.CustomerAppUrl).Error;
     }
