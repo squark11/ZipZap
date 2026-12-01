@@ -56,6 +56,15 @@ public sealed class User : AggregateRoot
 
     public bool HasRole(Role role) => _roles.Any(r => r.Role == role);
 
+    /// <summary>Zdejmuje rolę w danym sklepie (np. odejście z zespołu). Zwraca false, gdy jej nie było.</summary>
+    public bool RemoveRole(Role role, Guid? storeId)
+    {
+        var existing = _roles.FirstOrDefault(r => r.Role == role && r.StoreId == storeId);
+        if (existing is null) return false;
+        _roles.Remove(existing);
+        return true;
+    }
+
     public void ChangePassword(string newPasswordHash) => PasswordHash = newPasswordHash;
 
     /// <summary>Zapisuje (nowy) sekret TOTP — do czasu potwierdzenia kodem 2FA pozostaje wyłączone.</summary>

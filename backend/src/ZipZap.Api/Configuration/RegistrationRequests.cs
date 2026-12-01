@@ -28,3 +28,6 @@ public sealed record RegisterDriverRequest(
 
 /// Administrator zatwierdza dostawcę i przypisuje go do sklepu.
 public sealed record ApproveDriverRequest(Guid StoreId);
+
+/// Administrator sklepu dodaje osobę do zespołu: rola StoreEmployee albo StoreAdmin. Hasło tylko dla NOWEGO konta.
+public sealed record StoreTeamMemberRequest(string? Email, string? FullName, string? Phone, string? Password, string? Role);

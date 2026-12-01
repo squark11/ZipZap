@@ -420,10 +420,6 @@ public sealed class IdentityService
         return UserDto.From(user);
     }
 
-    /// <summary>
-    /// Przypisuje istniejącemu użytkownikowi kolejny sklep jako pracownika (multi-lokalizacja).
-    /// Idempotentne (domena deduplikuje rolę). Zwraca zaktualizowaną listę StoreIds użytkownika.
-    /// </summary>
     /// <summary>Właściciel dodaje lokalizację — zostaje jej administratorem (zarządza ofertą, strefami, zespołem).</summary>
     public Task<Result<UserDto>> AssignStoreAdminAsync(Guid userId, Guid storeId, CancellationToken ct)
         => AssignStoreRoleAsync(userId, Role.StoreAdmin, storeId, ct);
@@ -552,6 +548,58 @@ public sealed class IdentityService
                 .Select(r => new TeamMemberDto(u.Id, u.Email, u.FullName, u.Phone,
                     u.IsActive, u.IsEmailVerified, r.Role.ToString(), storeId)))
             .ToList();
+    }
+
+    /// <summary>Role, które administrator sklepu może nadać w swoim zespole (kierowców weryfikuje platforma).</summary>
+    public static bool IsStoreTeamRole(Role role) => role is Role.StoreEmployee or Role.StoreAdmin;
+
+    /// <summary>
+    /// Zespół sklepu prowadzony przez jego administratora: istniejące konto (po e-mailu) dostaje rolę w sklepie;
+    /// nowe konto powstaje z hasłem początkowym, które właściciel przekazuje osobie (może je potem zmienić).
+    /// </summary>
+    public async Task<Result<TeamMemberDto>> AddStoreMemberAsync(
+        Guid storeId, string email, string fullName, string? phone, string? password, Role role, CancellationToken ct)
+    {
+        if (!IsStoreTeamRole(role))
+            return Error.Validation("W zespole sklepu można nadać rolę pracownika albo administratora sklepu.");
+        if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
+            return Error.Validation("Nieprawidłowy adres e-mail.");
+
+        var normalized = User.Normalize(email);
+        var user = await _db.Users.Include(u => u.Roles).FirstOrDefaultAsync(u => u.Email == normalized, ct);
+        if (user is null)
+        {
+            var validation = Validate(email, password ?? "", fullName);
+            if (validation is not null) return Error.Validation(validation);
+            user = User.Register(email, _hasher.Hash(password!), fullName.Trim(), string.IsNullOrWhiteSpace(phone) ? null : phone.Trim(), role, storeId);
+            _db.Users.Add(user);
+        }
+        else
+        {
+            user.AssignRole(role, storeId);
+        }
+        await _db.SaveChangesAsync(ct);
+        return new TeamMemberDto(user.Id, user.Email, user.FullName, user.Phone, user.IsActive, user.IsEmailVerified,
+            role.ToString(), storeId);
+    }
+
+    /// <summary>Usuwa osobę z zespołu sklepu (jedna rola). Sklep zawsze zachowuje co najmniej jednego administratora.</summary>
+    public async Task<Result> RemoveStoreMemberAsync(Guid storeId, Guid userId, Role role, CancellationToken ct)
+    {
+        if (!IsStoreTeamRole(role))
+            return Result.Failure(Error.Validation("Z zespołu sklepu można zdjąć rolę pracownika albo administratora sklepu."));
+        var user = await _db.Users.Include(u => u.Roles).FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user is null || !user.Roles.Any(r => r.Role == role && r.StoreId == storeId))
+            return Result.Failure(Error.NotFound("Ta osoba nie ma tej roli w sklepie."));
+        if (role == Role.StoreAdmin)
+        {
+            var admins = await _db.Users.CountAsync(u => u.Roles.Any(r => r.Role == Role.StoreAdmin && r.StoreId == storeId), ct);
+            if (admins <= 1)
+                return Result.Failure(Error.Conflict("Sklep musi mieć co najmniej jednego administratora."));
+        }
+        user.RemoveRole(role, storeId);
+        await _db.SaveChangesAsync(ct);
+        return Result.Success();
     }
 
     /// <summary>Administrator serwisu: wszyscy użytkownicy (z rolami) — do tabeli i aktywacji.</summary>

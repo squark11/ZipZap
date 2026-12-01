@@ -556,6 +556,45 @@ app.MapPost("/api/merchant/stores",
     return Results.Ok(created.Value);
 }).RequireAuthorization().WithTags("Catalog");
 
+// --- Zespół sklepu prowadzony przez jego administratora (panel czterech ról, etap 2) ---
+// Administrator sklepu (właściciel; także właściciel sieci dla lokalizacji i Admin) dodaje pracowników
+// i administratorów TEGO sklepu. Kierowców weryfikuje i przypisuje platforma — tu ich tylko widać.
+app.MapGet("/api/stores/{storeId:guid}/team",
+    async (Guid storeId, ICurrentUser user, IStoreHierarchy hierarchy, IdentityService identity, CancellationToken ct) =>
+{
+    if (!await user.AdministersStoreOrChainAsync(hierarchy, storeId, ct))
+        return Results.Problem(detail: "Zespołem sklepu zarządza jego administrator.", statusCode: 403, title: "forbidden");
+    return Results.Ok(await identity.ListStoreTeamAsync(storeId, ct));
+}).RequireAuthorization("StoreAdmin").WithTags("Stores");
+
+app.MapPost("/api/stores/{storeId:guid}/team",
+    async (Guid storeId, StoreTeamMemberRequest req, ICurrentUser user, IStoreHierarchy hierarchy, IdentityService identity,
+        ZipZap.BuildingBlocks.Auditing.IAuditLogger audit, CancellationToken ct) =>
+{
+    if (!await user.AdministersStoreOrChainAsync(hierarchy, storeId, ct))
+        return Results.Problem(detail: "Zespołem sklepu zarządza jego administrator.", statusCode: 403, title: "forbidden");
+    if (!Enum.TryParse<ZipZap.Modules.Identity.Domain.Role>(req.Role, ignoreCase: true, out var role))
+        return Results.Problem(detail: "Nieznana rola.", statusCode: 400, title: "validation");
+    var res = await identity.AddStoreMemberAsync(storeId, req.Email ?? "", req.FullName ?? "", req.Phone, req.Password, role, ct);
+    if (res.IsFailure) return Results.Problem(detail: res.Error.Message, statusCode: res.Error.ToStatusCode(), title: res.Error.Code);
+    await audit.LogAsync("store.team.member_added", "user", res.Value.Id.ToString(), storeId, new { role = role.ToString() }, ct);
+    return Results.Ok(res.Value);
+}).RequireAuthorization("StoreAdmin").WithTags("Stores");
+
+app.MapDelete("/api/stores/{storeId:guid}/team/{userId:guid}",
+    async (Guid storeId, Guid userId, string? role, ICurrentUser user, IStoreHierarchy hierarchy, IdentityService identity,
+        ZipZap.BuildingBlocks.Auditing.IAuditLogger audit, CancellationToken ct) =>
+{
+    if (!await user.AdministersStoreOrChainAsync(hierarchy, storeId, ct))
+        return Results.Problem(detail: "Zespołem sklepu zarządza jego administrator.", statusCode: 403, title: "forbidden");
+    if (!Enum.TryParse<ZipZap.Modules.Identity.Domain.Role>(role ?? "", ignoreCase: true, out var r))
+        return Results.Problem(detail: "Podaj rolę do zdjęcia (StoreEmployee albo StoreAdmin).", statusCode: 400, title: "validation");
+    var res = await identity.RemoveStoreMemberAsync(storeId, userId, r, ct);
+    if (res.IsFailure) return Results.Problem(detail: res.Error.Message, statusCode: res.Error.ToStatusCode(), title: res.Error.Code);
+    await audit.LogAsync("store.team.member_removed", "user", userId.ToString(), storeId, new { role = r.ToString() }, ct);
+    return Results.NoContent();
+}).RequireAuthorization("StoreAdmin").WithTags("Stores");
+
 // --- Rejestracja per-kanał (P-Role2) ---
 // Sklepy i dostawcy rejestrują się przez WEB (panel). Klienci — tylko z aplikacji mobilnej.
 
