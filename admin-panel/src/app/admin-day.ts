@@ -241,9 +241,14 @@ export class AdminDayComponent implements OnInit {
     return out;
   }
 
+  /** Potwierdzenie za sklep = zmiana awaryjna administratora: z powodem, wpis w dzienniku zdarzeń. */
   confirm(o: OrderDto) {
+    const reason = prompt(`Potwierdzasz zamówienie #${o.id.substring(0, 8)} za sklep.
+` +
+      'Podaj powód (min. 10 znaków, bez danych klienta) — trafi do dziennika zdarzeń:');
+    if (reason === null) return;
     this.busy = true;
-    this.api.post(`/ordering/orders/${o.id}/confirm`, {}).subscribe({
+    this.api.post(`/ordering/admin/orders/${o.id}/override`, { action: 'confirm', reason: reason.trim() }).subscribe({
       next: () => { this.busy = false; this.load(); },
       error: e => { this.busy = false; alert(e?.error?.detail ?? 'Nie udało się potwierdzić.'); this.load(); },
     });

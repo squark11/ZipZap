@@ -554,8 +554,16 @@ public sealed class OrderingService
 
         var orders = await query.OrderByDescending(o => o.PlacedAtUtc).ToListAsync(ct);
         var names = await StoreNamesAsync(orders.Select(o => o.FulfillmentStoreId), ct);
+        // Termin dostawy i runda zakupowa w liście (panel: „Dziś”, „Zamówienia” administratora) — po jednym zapytaniu.
+        var slotIds = orders.Select(o => o.TimeSlotId).Distinct().ToList();
+        var slots = await _db.TimeSlots.AsNoTracking().Where(s => slotIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, ct);
+        var roundIds = orders.Where(o => o.PurchasingRoundId != null).Select(o => o.PurchasingRoundId!.Value).Distinct().ToList();
+        var rounds = await _db.PurchasingRounds.AsNoTracking().Where(r => roundIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, ct);
         return Result.Success<IReadOnlyList<StoreOrderDto>>(orders
-            .Select(o => new StoreOrderDto(OrderDto.From(o), o.FulfillmentStoreId, names.GetValueOrDefault(o.FulfillmentStoreId)))
+            .Select(o => new StoreOrderDto(
+                OrderDto.From(o, slots.GetValueOrDefault(o.TimeSlotId),
+                    o.PurchasingRoundId is Guid rid && rounds.TryGetValue(rid, out var r) ? PurchasingRoundService.ToInfo(r) : null),
+                o.FulfillmentStoreId, names.GetValueOrDefault(o.FulfillmentStoreId)))
             .ToList());
     }
 
@@ -708,6 +716,28 @@ public sealed class OrderingService
 
     private Task<Cart?> LoadCartAsync(Guid cartId, CancellationToken ct)
         => _db.Carts.Include(c => c.Items).FirstOrDefaultAsync(c => c.Id == cartId, ct);
+
+    /// <summary>
+    /// Awaryjna zmiana statusu zamówienia przez administratora Dowózka.pl (za sklep). Osobna akcja od zwykłych
+    /// przejść: wymaga powodu (10–300 znaków, bez danych klienta), który trafia do dziennika zdarzeń. Odbiór
+    /// i dostarczenie zostają w module dostaw (tam jest osobna akcja awaryjna kierowcy).
+    /// </summary>
+    public async Task<Result<StoreOrderDto>> AdminOverrideAsync(Guid orderId, string action, string? reason, CancellationToken ct)
+    {
+        if (!_user.Roles.Contains("Admin")) return Error.Forbidden("Zmiana awaryjna jest dostępna tylko dla administratora.");
+        var r = (reason ?? "").Trim();
+        if (r.Length is < 10 or > 300) return Error.Validation("Podaj powód zmiany awaryjnej (10–300 znaków, bez danych klienta).");
+        OrderAction? parsed = action switch
+        {
+            "confirm" => OrderAction.Confirm,
+            "start-picking" => OrderAction.StartPicking,
+            "ready" => OrderAction.Ready,
+            "cancel" => OrderAction.Cancel,
+            _ => null,
+        };
+        if (parsed is null) return Error.Validation("Dozwolone: confirm, start-picking, ready, cancel.");
+        return await ChangeStatusAsync(orderId, parsed.Value, ct);
+    }
 
     private Task<Order?> LoadOrderAsync(Guid orderId, CancellationToken ct)
         => _db.Orders.Include(o => o.Items).Include(o => o.History).FirstOrDefaultAsync(o => o.Id == orderId, ct);

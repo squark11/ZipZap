@@ -14,7 +14,7 @@ export type PanelRole = 'Admin' | 'StoreAdmin' | 'StoreEmployee' | 'Driver' | 'C
 export type PanelTab =
   | 'onboarding' | 'dashboard' | 'orders' | 'rounds' | 'deliveries' | 'catalog'
   | 'integrations' | 'team' | 'drivers' | 'driver-home' | 'finance' | 'stores' | 'feedback' | 'settings'
-  | 'admin-home' | 'users' | 'invoices' | 'support' | 'compliance' | 'outbox' | 'platform-categories' | 'pickups' | 'today' | 'handover' | 'admin-day';
+  | 'admin-home' | 'users' | 'invoices' | 'support' | 'compliance' | 'outbox' | 'platform-categories' | 'pickups' | 'today' | 'handover' | 'admin-day' | 'admin-orders';
 
 export interface PanelModule {
   id: PanelTab;
@@ -31,6 +31,7 @@ export const PANEL_MODULES: readonly PanelModule[] = [
   // Administrator serwisu (platforma) — nadzór, nie prowadzenie sklepu
   // Administrator: pulpit dnia (wszystkie sklepy, „Wymaga uwagi”) — domyślny ekran po zalogowaniu.
   { id: 'admin-day',    label: 'Pulpit dnia',  icon: 'today',        roles: ['Admin'],            storeScoped: false },
+  { id: 'admin-orders', label: 'Zamówienia',   icon: 'orders',       roles: ['Admin'],            storeScoped: false },
   { id: 'admin-home',   label: 'Statystyki',   icon: 'stats',        roles: ['Admin'],            storeScoped: false },
   { id: 'stores',       label: 'Sklepy',       icon: 'stores',       roles: ['Admin'],            storeScoped: false },
   { id: 'users',        label: 'Użytkownicy',  icon: 'users',        roles: ['Admin'],            storeScoped: false },

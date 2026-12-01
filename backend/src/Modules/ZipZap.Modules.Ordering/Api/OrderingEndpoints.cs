@@ -186,6 +186,19 @@ public static class OrderingEndpoints
         // przez moduł Delivery (POST /api/delivery/{id}/pick-up | /delivered).
         MapTransition(group, "confirm", OrderAction.Confirm);
         MapTransition(group, "start-picking", OrderAction.StartPicking);
+        // Administrator: awaryjna zmiana statusu za sklep — z powodem, wpis w dzienniku zdarzeń.
+        group.MapPost("/admin/orders/{orderId:guid}/override", async (Guid orderId, AdminOrderOverrideRequest req,
+            OrderingService svc, IAuditLogger audit, CancellationToken ct) =>
+        {
+            var result = await svc.AdminOverrideAsync(orderId, req.Action, req.Reason, ct);
+            if (result.IsSuccess)
+                await audit.LogAsync("order.admin_override", "order", orderId.ToString(), result.Value.FulfillmentStoreId,
+                    new { req.Action, reason = req.Reason!.Trim(), status = result.Value.Order.Status }, ct);
+            return Respond(result);
+        })
+            .RequireAuthorization("Admin")
+            .WithSummary("Awaryjna zmiana statusu zamówienia przez administratora (z powodem, w dzienniku zdarzeń).");
+
         // „Spakowane — gotowe do odbioru”: opcjonalnie liczba toreb (kurier sprawdza ją przy odbiorze).
         group.MapPost("/orders/{orderId:guid}/ready", async (Guid orderId, ReadyForPickupRequest? req, OrderingService svc, CancellationToken ct) =>
                 Respond(await svc.ChangeStatusAsync(orderId, OrderAction.Ready, ct, req?.BagCount)))
@@ -197,6 +210,7 @@ public static class OrderingEndpoints
     }
 
     public sealed record ReadyForPickupRequest(int? BagCount);
+    public sealed record AdminOrderOverrideRequest(string Action, string? Reason);
 
     private static void MapTransition(RouteGroupBuilder group, string path, OrderAction action)
     {
