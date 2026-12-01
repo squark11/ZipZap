@@ -622,7 +622,8 @@ public sealed class IdentityService
         return users.Select(u => new AdminUserDto(
             u.Id, u.Email, u.FullName, u.Phone, u.IsActive, u.IsEmailVerified,
             string.Join(", ", u.Roles.Select(r => r.Role.ToString()).Distinct()),
-            u.CreatedAtUtc)).ToList();
+            u.CreatedAtUtc,
+            u.Roles.Select(r => new RoleScopeDto(r.Role.ToString(), r.StoreId)).ToList())).ToList();
     }
 
     /// <summary>Liczby użytkowników wg roli — do statystyk platformy.</summary>

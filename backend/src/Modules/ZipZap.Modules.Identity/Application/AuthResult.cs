@@ -44,7 +44,11 @@ public sealed record DriverRef(Guid Id, string FullName, bool IsPlatformCourier 
 /// <summary>Użytkownik platformy — tabela w panelu administratora serwisu.</summary>
 public sealed record AdminUserDto(
     Guid Id, string Email, string FullName, string? Phone,
-    bool IsActive, bool IsEmailVerified, string Roles, DateTime CreatedAtUtc);
+    bool IsActive, bool IsEmailVerified, string Roles, DateTime CreatedAtUtc,
+    IReadOnlyList<RoleScopeDto>? Scopes = null);
+
+/// <summary>Rola z zakresem: sklep (StoreId) albo null — platforma (np. kurier Dowózka.pl, administrator serwisu).</summary>
+public sealed record RoleScopeDto(string Role, Guid? StoreId);
 
 /// <summary>Liczby użytkowników wg roli — do statystyk platformy.</summary>
 public sealed record UserCounts(int Total, int Customers, int Stores, int Drivers, int Inactive);

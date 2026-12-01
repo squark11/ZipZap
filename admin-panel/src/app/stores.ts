@@ -21,6 +21,17 @@ import { StoreQrComponent } from './store-qr';
     @media (max-width:520px){ .kv { grid-template-columns:1fr; } }
     .kv > div { display:flex; flex-direction:column; }
     .kv span { font-size:12px; color:#6B7280; } .kv b { color:#0F2A2A; }
+    .sfilters { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; margin-bottom:14px; }
+    .sfilters label { display:flex; flex-direction:column; gap:5px; font-size:12px; font-weight:600; color:#6B7280; }
+    .sfilters input, .sfilters select { padding:9px 11px; border:1px solid #E5E7EB; border-radius:10px; font:inherit; font-size:14px; background:#fff; }
+    .sfilters input { width:280px; }
+    .kind { font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; background:#EEF2F8; color:#374151; }
+    .kind.chain { background:rgba(20,185,186,.14); color:#0C7D7E; }
+    .rbar { width:110px; height:7px; background:#EEF2F8; border-radius:999px; overflow:hidden; }
+    .rbar i { display:block; height:100%; background:#14B9BA; } .rbar i.full { background:#15803D; }
+    .snotes { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px; }
+    @media (max-width: 900px) { .snotes { grid-template-columns:1fr; } }
+    .snote { background:#F1F3F5; color:#4B5563; border-radius:10px; padding:10px 14px; font-size:13px; }
     .chain-link { font-size:12px; font-weight:700; color:var(--zz-orange-600); text-decoration:none; }
     .vis { font-size:12px; font-weight:700; color:#15803D; }
     .vis.off { color:#B4232A; }
@@ -31,7 +42,8 @@ import { StoreQrComponent } from './store-qr';
   `],
   template: `
   <div class="page-head">
-    <h1>Sklepy</h1>
+    <div><h1>Sklepy i sieci</h1>
+      <div class="muted" style="font-size:13px">Sklep pojedynczy albo sieć z lokalizacjami. Klient widzi witrynę sieci, nie lokalizacje.</div></div>
     <div class="controls">
       <button class="btn ghost sm" (click)="creating = !creating">{{ creating ? 'Ukryj formularz' : '+ Nowy sklep' }}</button>
       <button class="btn ghost sm" (click)="load()">Odśwież</button>
@@ -55,39 +67,54 @@ import { StoreQrComponent } from './store-qr';
     </div>
   }
 
+  <div class="sfilters">
+    <label for="sq">Szukaj<input id="sq" [(ngModel)]="q" placeholder="nazwa sklepu lub miejscowość" /></label>
+    <label for="sv">Widoczność<select id="sv" [(ngModel)]="vis"><option value="">Wszystkie</option>
+      <option value="on">Opublikowane</option><option value="off">Ukryte</option></select></label>
+  </div>
+
   <div class="card">
     @if (loading) { <div class="pad muted">Ładowanie…</div> }
     @else {
       <table>
         <thead>
-          <tr><th>Nazwa</th><th>Miasto</th><th>Status</th><th>Przyjmuje</th><th class="right">Min. zam.</th><th class="right">Prowizja</th><th>Dla klientów</th><th></th></tr>
+          <tr><th>Sklep</th><th>Rodzaj</th><th>Plan rozliczeń</th><th class="right">Min. zamówienie</th><th>Gotowość</th><th>Widoczność</th><th></th></tr>
         </thead>
         <tbody>
-          @for (s of stores; track s.id) {
+          @for (s of shown(); track s.id) {
             <tr class="rowlink" (click)="open(s)">
               <td>
                 <div style="display:flex;align-items:center;gap:8px">
-                  @if (s.logoUrl) { <img [src]="s.logoUrl" alt="logo" style="width:28px;height:28px;border-radius:6px;object-fit:cover;border:1px solid #E5E7EB" /> }
-                  <span><strong class="link">{{ s.name }}</strong><br><span class="muted mono" style="font-size:11px">{{ s.slug }}</span>
-                    @if (locations(s.id); as n) { <br><a class="chain-link" [routerLink]="['/chain']" [queryParams]="{ chain: s.id }" (click)="$event.stopPropagation()">Sieć · {{ n }} {{ n === 1 ? 'lokalizacja' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? 'lokalizacje' : 'lokalizacji' }} ›</a> }</span>
+                  @if (s.logoUrl) { <img [src]="s.logoUrl" alt="" style="width:28px;height:28px;border-radius:6px;object-fit:cover;border:1px solid #E5E7EB" /> }
+                  <span><strong class="link">{{ s.name }}</strong><br>
+                    <span class="muted" style="font-size:12px">@if (locations(s.id); as n) { sieć · {{ n }} {{ n === 1 ? 'lokalizacja' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? 'lokalizacje' : 'lokalizacji' }} · }{{ s.city }}</span></span>
                 </div>
               </td>
-              <td class="muted">{{ s.city }}</td>
-              <td><span class="pill" [attr.data-status]="s.status === 'Open' ? 'Completed' : 'Cancelled'">{{ statusLabel(s.status) }}</span></td>
-              <td><span [class]="s.isAcceptingOrders ? 'accept-ok' : 'accept-no'">{{ s.isAcceptingOrders ? 'TAK' : 'NIE' }}</span></td>
+              <td><span class="kind" [class.chain]="locations(s.id)">{{ locations(s.id) ? 'Sieć' : 'Sklep' }}</span></td>
+              <td class="muted">{{ plan[s.id] === 'B' ? 'B — prowizja' : plan[s.id] === 'A' ? 'A — dostawa Dowózka.pl' : '—' }}</td>
               <td class="right">{{ s.minimumOrderValue | number:'1.2-2' }} zł</td>
-              <td class="right">{{ (s.commissionRate * 100) | number:'1.0-1' }}%</td>
+              <td>@if (ready[s.id]; as r) {
+                <div class="rbar"><i [style.width.%]="r.total ? r.done * 100 / r.total : 0" [class.full]="r.done === r.total"></i></div>
+                <div class="muted" style="font-size:12px;margin-top:3px">{{ r.done }}/{{ r.total }} kroków</div>
+              } @else { <span class="muted">—</span> }</td>
               <td>
-                <span class="vis" [class.off]="!s.isActive">{{ s.isActive ? 'widoczny' : 'ukryty' }}</span>
+                <span class="vis" [class.off]="!published(s)">{{ published(s) ? 'Opublikowany' : (s.isActive ? 'Nieopublikowany' : 'Ukryty') }}</span>
                 <button class="btn ghost sm" style="margin-left:6px" (click)="$event.stopPropagation(); toggleVisible(s)">{{ s.isActive ? 'Ukryj' : 'Pokaż' }}</button>
               </td>
-              <td class="right"><span class="chev">›</span></td>
+              <td class="right">
+                @if (locations(s.id)) { <a class="btn ghost sm" [routerLink]="['/chain']" [queryParams]="{ chain: s.id }" (click)="$event.stopPropagation()">Otwórz sieć</a> }
+                @else { <button class="btn ghost sm" (click)="$event.stopPropagation(); open(s)">Otwórz</button> }
+              </td>
             </tr>
           }
-          @if (stores.length === 0) { <tr><td colspan="8" class="muted pad">Brak sklepów. Dodaj „+ Nowy sklep".</td></tr> }
+          @if (shown().length === 0) { <tr><td colspan="7" class="muted pad">{{ stores.length ? 'Brak sklepów dla wybranych filtrów.' : 'Brak sklepów. Dodaj „+ Nowy sklep".' }}</td></tr> }
         </tbody>
       </table>
     }
+  </div>
+  <div class="snotes">
+    <div class="snote">👁 <b>Ukryj</b> zdejmuje sklep z aplikacji klienta bez kasowania danych i zamówień — można go przywrócić jednym kliknięciem.</div>
+    <div class="snote">🏁 Nowy sklep zakłada konto na stronie i przechodzi listę „Start sklepu”. Administrator publikuje go po sprawdzeniu.</div>
   </div>
 
   <!-- Szczegóły sklepu -->
@@ -147,6 +174,28 @@ export class StoresComponent {
   open(s: StoreDto) { this.selected = s; }
   statusLabel(st: string) { return st === 'Open' ? 'Otwarty' : st === 'Closed' ? 'Zamknięty' : 'Niedostępny'; }
 
+  // ---------- Widok A05 ----------
+  q = ''; vis = '';
+  plan: Record<string, string> = {};
+  ready: Record<string, { done: number; total: number }> = {};
+  published(s: StoreDto) { return s.isActive && s.status === 'Open'; }
+  shown(): StoreDto[] {
+    const q = this.q.trim().toLowerCase();
+    return this.stores.filter(s =>
+      (!q || s.name.toLowerCase().includes(q) || (s.city || '').toLowerCase().includes(q)) &&
+      (!this.vis || (this.vis === 'on') === this.published(s)));
+  }
+  /** Plan rozliczeń i gotowość (kroki „Start sklepu”) każdego sklepu — po jednym zapytaniu na sklep. */
+  private loadExtras(list: StoreDto[]) {
+    for (const s of list) {
+      this.api.get<{ plan: string }>(`/payments/stores/${s.id}/billing`).subscribe({ next: b => this.plan[s.id] = b.plan, error: () => {} });
+      this.api.get<{ steps: { key: string; done: boolean }[] }>(`/stores/${s.id}/readiness`).subscribe({
+        next: r => { const st = r.steps.filter(x => x.key !== 'published'); this.ready[s.id] = { done: st.filter(x => x.done).length, total: st.length }; },
+        error: () => {},
+      });
+    }
+  }
+
   /** Liczba lokalizacji sieci (0 = sklep pojedynczy). */
   locations(id: string) { return this.tree.filter(n => n.parentStoreId === id).length; }
   private tree: StoreTreeNode[] = [];
@@ -155,7 +204,7 @@ export class StoresComponent {
     this.loading = true;
     this.api.get<StoreTreeNode[]>('/catalog/admin/store-tree').subscribe({ next: t => this.tree = t, error: () => this.tree = [] });
     this.api.getPublic<StoreDto[]>('/catalog/stores?onlyActive=false').subscribe({
-      next: s => { this.stores = s; if (this.selected) this.selected = s.find(x => x.id === this.selected!.id) ?? null; this.loading = false; },
+      next: s => { this.stores = s; if (this.selected) this.selected = s.find(x => x.id === this.selected!.id) ?? null; this.loading = false; this.loadExtras(s); },
       error: () => { this.loading = false; },
     });
   }
