@@ -64,9 +64,15 @@ public sealed record OrderDto(
             o.PaymentMode, round, storeName, o.BagCount);
 }
 
-public sealed record DeliveryZoneDto(Guid Id, Guid StoreId, string Name, decimal DeliveryFee, bool IsActive)
+/// <summary>Strefa dostawy; kody pocztowe (pusta lista = cała okolica) — widok sieci w panelu (nie dane osobowe).</summary>
+public sealed record DeliveryZoneDto(Guid Id, Guid StoreId, string Name, decimal DeliveryFee, bool IsActive,
+    IReadOnlyList<string>? PostalCodes = null)
 {
-    public static DeliveryZoneDto From(DeliveryZone z) => new(z.Id, z.StoreId, z.Name, z.DeliveryFee, z.IsActive);
+    public static DeliveryZoneDto From(DeliveryZone z) => new(z.Id, z.StoreId, z.Name, z.DeliveryFee, z.IsActive,
+        z.PostalCodes.Select(Display).ToList());
+
+    /// <summary>Kody są zapisane bez myślnika („34721”) — do wyświetlenia w polskim formacie „34-721”.</summary>
+    private static string Display(string code) => code.Length == 5 && code.All(char.IsDigit) ? $"{code[..2]}-{code[2..]}" : code;
 }
 
 public sealed record TimeSlotDto(

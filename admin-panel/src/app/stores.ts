@@ -1,13 +1,14 @@
 import { Component, EventEmitter, Output, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Api, StoreDto } from './api';
+import { RouterLink } from '@angular/router';
+import { Api, StoreDto, StoreTreeNode } from './api';
 import { ConfigModalComponent } from './config-modal';
 import { StoreQrComponent } from './store-qr';
 
 @Component({
   selector: 'app-stores',
-  imports: [CommonModule, FormsModule, ConfigModalComponent, StoreQrComponent],
+  imports: [CommonModule, FormsModule, RouterLink, ConfigModalComponent, StoreQrComponent],
   styles: [`
     .rowlink { cursor:pointer; transition:background .12s; }
     .rowlink:hover { background:#f4faf9; }
@@ -20,6 +21,7 @@ import { StoreQrComponent } from './store-qr';
     @media (max-width:520px){ .kv { grid-template-columns:1fr; } }
     .kv > div { display:flex; flex-direction:column; }
     .kv span { font-size:12px; color:#6B7280; } .kv b { color:#0F2A2A; }
+    .chain-link { font-size:12px; font-weight:700; color:var(--zz-orange-600); text-decoration:none; }
     .vis { font-size:12px; font-weight:700; color:#15803D; }
     .vis.off { color:#B4232A; }
     .act { border-top:1px solid #eef0f3; margin-top:16px; padding-top:14px; }
@@ -66,7 +68,8 @@ import { StoreQrComponent } from './store-qr';
               <td>
                 <div style="display:flex;align-items:center;gap:8px">
                   @if (s.logoUrl) { <img [src]="s.logoUrl" alt="logo" style="width:28px;height:28px;border-radius:6px;object-fit:cover;border:1px solid #E5E7EB" /> }
-                  <span><strong class="link">{{ s.name }}</strong><br><span class="muted mono" style="font-size:11px">{{ s.slug }}</span></span>
+                  <span><strong class="link">{{ s.name }}</strong><br><span class="muted mono" style="font-size:11px">{{ s.slug }}</span>
+                    @if (locations(s.id); as n) { <br><a class="chain-link" [routerLink]="['/chain']" [queryParams]="{ chain: s.id }" (click)="$event.stopPropagation()">Sieć · {{ n }} {{ n === 1 ? 'lokalizacja' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? 'lokalizacje' : 'lokalizacji' }} ›</a> }</span>
                 </div>
               </td>
               <td class="muted">{{ s.city }}</td>
@@ -144,8 +147,13 @@ export class StoresComponent {
   open(s: StoreDto) { this.selected = s; }
   statusLabel(st: string) { return st === 'Open' ? 'Otwarty' : st === 'Closed' ? 'Zamknięty' : 'Niedostępny'; }
 
+  /** Liczba lokalizacji sieci (0 = sklep pojedynczy). */
+  locations(id: string) { return this.tree.filter(n => n.parentStoreId === id).length; }
+  private tree: StoreTreeNode[] = [];
+
   load() {
     this.loading = true;
+    this.api.get<StoreTreeNode[]>('/catalog/admin/store-tree').subscribe({ next: t => this.tree = t, error: () => this.tree = [] });
     this.api.getPublic<StoreDto[]>('/catalog/stores?onlyActive=false').subscribe({
       next: s => { this.stores = s; if (this.selected) this.selected = s.find(x => x.id === this.selected!.id) ?? null; this.loading = false; },
       error: () => { this.loading = false; },

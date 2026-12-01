@@ -283,7 +283,7 @@ export class App {
   addingLocation = false;
 
   /// Moduły widoczne dla ról zalogowanego usera (nawigacja generowana z rejestru).
-  readonly visibleModules = computed(() => PANEL_MODULES.filter(m => this.api.hasAnyRole(m.roles)));
+  readonly visibleModules = computed(() => PANEL_MODULES.filter(m => !m.hidden && this.api.hasAnyRole(m.roles)));
 
   get initials(): string {
     const e = this.api.userEmail();

@@ -14,7 +14,7 @@ export type PanelRole = 'Admin' | 'StoreAdmin' | 'StoreEmployee' | 'Driver' | 'C
 export type PanelTab =
   | 'onboarding' | 'dashboard' | 'orders' | 'rounds' | 'deliveries' | 'catalog'
   | 'integrations' | 'team' | 'drivers' | 'driver-home' | 'finance' | 'stores' | 'feedback' | 'settings'
-  | 'admin-home' | 'users' | 'invoices' | 'support' | 'compliance' | 'outbox' | 'platform-categories' | 'pickups' | 'today' | 'handover' | 'admin-day' | 'admin-orders';
+  | 'admin-home' | 'users' | 'invoices' | 'support' | 'compliance' | 'outbox' | 'platform-categories' | 'pickups' | 'today' | 'handover' | 'admin-day' | 'admin-orders' | 'chain';
 
 export interface PanelModule {
   id: PanelTab;
@@ -22,6 +22,7 @@ export interface PanelModule {
   icon: string;         // klucz ikony (SVG w app.ts)
   roles: PanelRole[];   // role, które widzą moduł
   storeScoped: boolean; // wymaga wybranego sklepu (pusty stan „brak sklepów")
+  hidden?: boolean;     // trasa bez pozycji w nawigacji (otwierana z innego ekranu)
 }
 
 export const PANEL_MODULES: readonly PanelModule[] = [
@@ -38,6 +39,8 @@ export const PANEL_MODULES: readonly PanelModule[] = [
   { id: 'invoices',     label: 'Faktury',      icon: 'finance',      roles: ['Admin'],            storeScoped: false },
   // Odbiory zakupów ze wszystkich sklepów przez kurierów Dowózka.pl (Driver bez sklepu).
   { id: 'pickups',      label: 'Odbiory i trasy', icon: 'deliveries', roles: ['Admin'],         storeScoped: false },
+  // Widok sieci sklepów (otwierany z „Sklepy”, ?chain=<id witryny>).
+  { id: 'chain',        label: 'Sieć sklepów', icon: 'stores',       roles: ['Admin'],            storeScoped: false, hidden: true },
   { id: 'drivers',      label: 'Dostawcy',     icon: 'drivers',      roles: ['Admin'],            storeScoped: false },
   { id: 'support',      label: 'Wsparcie',     icon: 'support',      roles: ['Admin'],            storeScoped: false },
   { id: 'compliance',   label: 'Nadzór',       icon: 'compliance',   roles: ['Admin'],            storeScoped: false },
