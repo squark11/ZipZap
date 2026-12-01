@@ -9,6 +9,7 @@ class PublicPageRoute {}
 
 // Leniwe ładowanie komponentów sekcji (mniejszy bundle startowy).
 const loaders: Record<string, () => Promise<any>> = {
+  'admin-day':  () => import('./admin-day').then(m => m.AdminDayComponent),
   'admin-home': () => import('./admin-home').then(m => m.AdminHomeComponent),
   users:        () => import('./users').then(m => m.UsersComponent),
   invoices:     () => import('./invoices').then(m => m.InvoicesComponent),

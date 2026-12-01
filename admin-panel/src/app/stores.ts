@@ -20,6 +20,8 @@ import { StoreQrComponent } from './store-qr';
     @media (max-width:520px){ .kv { grid-template-columns:1fr; } }
     .kv > div { display:flex; flex-direction:column; }
     .kv span { font-size:12px; color:#6B7280; } .kv b { color:#0F2A2A; }
+    .vis { font-size:12px; font-weight:700; color:#15803D; }
+    .vis.off { color:#B4232A; }
     .act { border-top:1px solid #eef0f3; margin-top:16px; padding-top:14px; }
     .act .lbl { display:block; font-size:13px; font-weight:600; color:#3A3F4B; margin:0 0 8px; }
     .act .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
@@ -56,7 +58,7 @@ import { StoreQrComponent } from './store-qr';
     @else {
       <table>
         <thead>
-          <tr><th>Nazwa</th><th>Miasto</th><th>Status</th><th>Przyjmuje</th><th class="right">Min. zam.</th><th class="right">Prowizja</th><th></th></tr>
+          <tr><th>Nazwa</th><th>Miasto</th><th>Status</th><th>Przyjmuje</th><th class="right">Min. zam.</th><th class="right">Prowizja</th><th>Dla klientów</th><th></th></tr>
         </thead>
         <tbody>
           @for (s of stores; track s.id) {
@@ -72,10 +74,14 @@ import { StoreQrComponent } from './store-qr';
               <td><span [class]="s.isAcceptingOrders ? 'accept-ok' : 'accept-no'">{{ s.isAcceptingOrders ? 'TAK' : 'NIE' }}</span></td>
               <td class="right">{{ s.minimumOrderValue | number:'1.2-2' }} zł</td>
               <td class="right">{{ (s.commissionRate * 100) | number:'1.0-1' }}%</td>
+              <td>
+                <span class="vis" [class.off]="!s.isActive">{{ s.isActive ? 'widoczny' : 'ukryty' }}</span>
+                <button class="btn ghost sm" style="margin-left:6px" (click)="$event.stopPropagation(); toggleVisible(s)">{{ s.isActive ? 'Ukryj' : 'Pokaż' }}</button>
+              </td>
               <td class="right"><span class="chev">›</span></td>
             </tr>
           }
-          @if (stores.length === 0) { <tr><td colspan="7" class="muted pad">Brak sklepów. Dodaj „+ Nowy sklep".</td></tr> }
+          @if (stores.length === 0) { <tr><td colspan="8" class="muted pad">Brak sklepów. Dodaj „+ Nowy sklep".</td></tr> }
         </tbody>
       </table>
     }
@@ -183,6 +189,15 @@ export class StoresComponent {
   setStatus(s: StoreDto, status: string) {
     if (status === s.status) return;
     this.api.patch(`/catalog/stores/${s.id}`, { status }).subscribe({ next: () => this.reload(), error: e => { alert(err(e)); this.reload(); } });
+  }
+
+  /** Ukrycie sklepu = isActive=false: znika z aplikacji klienta, dane i historia zostają (nic nie jest kasowane). */
+  toggleVisible(s: StoreDto) {
+    const q = s.isActive
+      ? `Ukryć „${s.name}” przed klientami? Sklep zniknie z aplikacji, nie przyjmie nowych zamówień. Dane i historia zostają — możesz go pokazać ponownie.`
+      : `Pokazać „${s.name}” klientom? Sklep znów pojawi się w aplikacji.`;
+    if (!confirm(q)) return;
+    this.toggleActive(s);
   }
 
   toggleActive(s: StoreDto) {
