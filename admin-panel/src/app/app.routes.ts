@@ -12,6 +12,7 @@ const loaders: Record<string, () => Promise<any>> = {
   'admin-day':  () => import('./admin-day').then(m => m.AdminDayComponent),
   'admin-orders': () => import('./admin-orders').then(m => m.AdminOrdersComponent),
   chain:        () => import('./chain').then(m => m.ChainComponent),
+  locations:    () => import('./locations').then(m => m.LocationsComponent),
   'admin-home': () => import('./admin-home').then(m => m.AdminHomeComponent),
   users:        () => import('./users').then(m => m.UsersComponent),
   invoices:     () => import('./invoices').then(m => m.InvoicesComponent),
