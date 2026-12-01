@@ -105,6 +105,25 @@ public sealed class PlatformCourierTests
     }
 
     [Fact]
+    public async Task Driver_registered_on_web_and_approved_for_a_store_is_not_a_platform_courier()
+    {
+        var a = await OrderScenario.StoreWithSlotAsync(_f);
+        var b = await OrderScenario.StoreWithSlotAsync(_f);
+        var email = $"kierowca-{Guid.NewGuid():N}@test.pl";
+        (await _f.Anon().PostAsJsonAsync("/api/register/driver", new { email, password = "Passw0rd!", fullName = "Kierowca Sklepu" }))
+            .EnsureSuccessStatusCode();
+        var pending = await _f.Authed(a.AdminToken).GetFromJsonAsync<List<Pending>>("/api/admin/drivers/pending");
+        var me = pending!.Single(p => string.Equals(p.email, email, StringComparison.OrdinalIgnoreCase));
+        (await _f.Authed(a.AdminToken).PostAsJsonAsync($"/api/admin/drivers/{me.id}/approve", new { storeId = a.StoreId }))
+            .EnsureSuccessStatusCode();
+
+        var own = await _f.Authed(a.AdminToken).GetFromJsonAsync<Board>($"/api/delivery/stores/{a.StoreId}/board");
+        own!.drivers.Should().ContainSingle(d => d.id == me.id).Which.isPlatformCourier.Should().BeFalse();
+        var other = await _f.Authed(b.AdminToken).GetFromJsonAsync<Board>($"/api/delivery/stores/{b.StoreId}/board");
+        other!.drivers.Should().NotContain(d => d.id == me.id, "kierowca sklepu A nie obsługuje sklepu B");
+    }
+
+    [Fact]
     public async Task Store_driver_stays_limited_to_own_store()
     {
         var a = await OrderScenario.StoreWithSlotAsync(_f);

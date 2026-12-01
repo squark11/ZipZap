@@ -508,6 +508,9 @@ public sealed class IdentityService
         if (user is null) return Result.Failure(Error.NotFound("Użytkownik nie istnieje."));
         if (!user.HasRole(Role.Driver)) return Result.Failure(Error.Validation("To konto nie jest kontem dostawcy."));
         user.AssignRole(Role.Driver, storeId);
+        // Rejestracja nadaje Driver bez sklepu (oczekuje na weryfikację). Przy przypisaniu do sklepu ta rola znika —
+        // inaczej kierowca sklepu zostałby też kurierem Dowózka.pl dla wszystkich sklepów.
+        if (storeId is not null) user.RemoveRole(Role.Driver, null);
         user.Activate();
         await _db.SaveChangesAsync(ct);
         return Result.Success();
